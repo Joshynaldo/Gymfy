@@ -222,11 +222,18 @@ class _LogSetSheetState extends ConsumerState<_LogSetSheet> {
   /// Whole numbers lose the ".0" — a pad showing "100.0" invites a tap on the
   /// decimal point that does nothing, and the next digit typed would land after
   /// it and turn 100 into 100.05.
+  ///
+  /// Cut to two decimals first. A pound weight comes back from kilograms with
+  /// binary dust on it (150 lb returns as 149.99999999999997), and printed as
+  /// it is, that fills the readout well past the six characters the keypad
+  /// takes: the next weight would start with a dozen backspaces. Two decimals
+  /// keep everything the weight wheel offers, down to a quarter kilo.
   static String _weightText(double shown) {
-    if (shown <= 0) return '';
-    return shown == shown.roundToDouble()
-        ? shown.round().toString()
-        : shown.toString();
+    final value = (shown * 100).round() / 100;
+    if (value <= 0) return '';
+    return value == value.roundToDouble()
+        ? value.round().toString()
+        : value.toString();
   }
 
   double get _weightValue => double.tryParse(_weight) ?? 0;

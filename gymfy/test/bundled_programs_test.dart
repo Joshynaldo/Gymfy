@@ -7,6 +7,7 @@
 // that programme, which is about the worst first impression available.
 
 import 'dart:io';
+import 'dart:ui' show Locale;
 
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:drift/native.dart';
@@ -16,6 +17,7 @@ import 'package:gymfy/features/exercises/data/exercise_seed_data.dart';
 import 'package:gymfy/features/plan_share/data/plan_document.dart';
 import 'package:gymfy/features/plan_share/data/plan_share_repository.dart';
 import 'package:gymfy/features/programs/data/program_catalog.dart';
+import 'package:gymfy/l10n/app_localizations.dart';
 import 'package:gymfy/shared/database/app_database.dart';
 
 /// Reads a programme's file straight off disk, the way the parser would get it.
@@ -136,6 +138,44 @@ void main() {
         for (final exercise in day.exercises) ?exercise.targetPercent,
     ];
     expect(percents, isNotEmpty);
+  });
+
+  test('Full Body 5×5 says what its schedule does', () {
+    // Home schedules by weekday alone, so this programme gives Workout A every
+    // Monday and Friday and Workout B every Wednesday — the same three, every
+    // week. Its text used to promise that A and B alternate, which the app
+    // never does on its own; read that way, the B lifts get trained half as
+    // often for months before anyone notices. The words and the file have to
+    // change together.
+    final program = bundledPrograms.firstWhere((p) => p.id == 'full_body_5x5');
+    final days = {
+      for (final day in _read(program).splits.single.days)
+        day.name: day.weekdays,
+    };
+    expect(days, {
+      'Workout A': [1, 5],
+      'Workout B': [3],
+    });
+
+    final en = lookupAppLocalizations(const Locale('en'));
+    expect(en.programsFullBody5x5Summary, isNot(contains('alternating')));
+    expect(
+      en.programsFullBody5x5Description,
+      isNot(contains('Alternate workout A and workout B three days a week')),
+    );
+    for (final weekday in ['Monday', 'Wednesday', 'Friday']) {
+      expect(en.programsFullBody5x5Description, contains(weekday));
+    }
+
+    final de = lookupAppLocalizations(const Locale('de'));
+    expect(de.programsFullBody5x5Summary, isNot(contains('abwechselnd')));
+    expect(
+      de.programsFullBody5x5Description,
+      isNot(contains('Wechsle an drei Tagen pro Woche')),
+    );
+    for (final weekday in ['Montag', 'Mittwoch', 'Freitag']) {
+      expect(de.programsFullBody5x5Description, contains(weekday));
+    }
   });
 
   group('through the asset bundle', () {

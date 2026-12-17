@@ -227,6 +227,32 @@ void main() {
     expect(results.single?.weight, closeTo(99.79, 0.01));
   });
 
+  testWidgets('a pound weight opens as typed, without conversion dust', (
+    tester,
+  ) async {
+    // 150 lb is stored as kilograms and comes back as 149.99999999999997.
+    // Printed as it is, that fills the readout past the six characters the
+    // keypad takes, and the next weight starts with a dozen backspaces.
+    await _open(
+      tester,
+      initialWeight: weightToKilograms(150, WeightUnit.lbs),
+      unit: WeightUnit.lbs,
+    );
+
+    expect(find.text('150'), findsOneWidget);
+    expect(find.textContaining('149.99'), findsNothing);
+  });
+
+  testWidgets('a half pound opens as a half pound', (tester) async {
+    await _open(
+      tester,
+      initialWeight: weightToKilograms(47.5, WeightUnit.lbs),
+      unit: WeightUnit.lbs,
+    );
+
+    expect(find.text('47.5'), findsOneWidget);
+  });
+
   testWidgets('the warm-up decision belongs to the sheet', (tester) async {
     // Which button opened it is only an opening bid: you often only know
     // whether that was a ramp-up once the bar is in your hands.

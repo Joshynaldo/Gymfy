@@ -425,5 +425,121 @@ void main() {
       // No tested max, and no working set yet — so no estimate either.
       expect(await suggestionOn(DateTime(2026, 9, 16, 12)), isNull);
     });
+
+    group('outside a block', () {
+      const ezCurl = 'ez_bar_curl';
+      const pushUp = 'push_up';
+
+      setUp(() async {
+        await db
+            .into(db.exercises)
+            .insert(
+              ExercisesCompanion.insert(
+                id: ezCurl,
+                name: 'EZ-Bar Curl',
+                muscleIds: const ['biceps'],
+                isPlateLoaded: const Value(true),
+                // Its own 10 kg bar. The gym's stays the default 20 kg.
+                barWeightKg: const Value(10),
+              ),
+            );
+        await db
+            .into(db.exercises)
+            .insert(
+              ExercisesCompanion.insert(
+                id: pushUp,
+                name: 'Push-up',
+                muscleIds: const ['chest'],
+              ),
+            );
+        await workouts.addExercisesToDay(dayId, [ezCurl, pushUp]);
+        for (final id in [ezCurl, pushUp]) {
+          await workouts.updatePlannedExercise(
+            (await entry(id)).id,
+            sets: 3,
+            reps: 10,
+          );
+        }
+      });
+
+      /// A finished session of [exerciseId] at [weight], one set per entry
+      /// of [reps].
+      Future<void> logged(
+        String exerciseId,
+        double weight,
+        List<int> reps,
+      ) async {
+        final day = DateTime(2026, 9, 15);
+        final sessionId = await db
+            .into(db.workoutSessions)
+            .insert(
+              WorkoutSessionsCompanion.insert(
+                name: 'Bench',
+                dayId: Value(dayId),
+                startedAt: Value(day),
+                completedAt: Value(day.add(const Duration(hours: 1))),
+              ),
+            );
+        for (var i = 0; i < reps.length; i++) {
+          await sessions.logSet(
+            sessionId: sessionId,
+            exerciseId: exerciseId,
+            setNumber: i + 1,
+            weight: weight,
+            reps: reps[i],
+          );
+        }
+      }
+
+      Future<OverloadSuggestion?> suggestionFor(String id) async {
+        await settingsLoaded();
+        final key = (entry: await entry(id), exercise: await exercise(id));
+        return withClock(
+          Clock.fixed(DateTime(2026, 9, 16, 12)),
+          () => container.read(overloadSuggestionProvider(key).future),
+        );
+      }
+
+      test('the same weight again is worked out on the exercise bar', () async {
+        await logged(ezCurl, 15, [10, 10, 8]);
+
+        final result = await suggestionFor(ezCurl);
+        expect(result!.reason, OverloadReason.repeat);
+        // Not 22.5: the gym's 20 kg bar plus a pair of the smallest plates.
+        expect(result.weight, 15);
+      });
+
+      test('so is an earned increase', () async {
+        await logged(ezCurl, 15, [10, 10, 10]);
+
+        final result = await suggestionFor(ezCurl);
+        expect(result!.reason, OverloadReason.earned);
+        // +1.25 kg, rounded up to the next pair of plates on the 10 kg bar.
+        expect(result.weight, 17.5);
+      });
+
+      test('a bodyweight lift done again stays at 0 kg', () async {
+        await logged(pushUp, 0, [10, 9, 8]);
+
+        // Kept as a 0 kg repeat rather than dropped: the notification offers
+        // the first set on one tap from it. The card hides the line.
+        final result = await suggestionFor(pushUp);
+        expect(result!.reason, OverloadReason.repeat);
+        expect(result.weight, 0);
+      });
+
+      test(
+        'a bodyweight lift that earned it is offered added weight',
+        () async {
+          // Deliberate (see resolveIncrementKg): without it, progression on a
+          // bodyweight lift would silently never happen.
+          await logged(pushUp, 0, [10, 10, 10]);
+
+          final result = await suggestionFor(pushUp);
+          expect(result!.reason, OverloadReason.earned);
+          expect(result.weight, 2.5);
+        },
+      );
+    });
   });
 }

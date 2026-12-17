@@ -58,6 +58,8 @@ class ExerciseProgressScreen extends ConsumerWidget {
           // An exercise logged by time. Everything below that talks about
           // weight has to say something else, or say nothing.
           final holds = points.any((p) => p.isHold);
+          // The same for one only ever done at bodyweight, in reps.
+          final bodyweight = isBodyweightSeries(points);
 
           return ListView(
             padding:
@@ -69,20 +71,24 @@ class ExerciseProgressScreen extends ConsumerWidget {
                   style: theme.textTheme.titleMedium,
                 ),
                 const SizedBox(height: 12),
-                _RecordsRow(records: records),
+                _RecordsRow(records: records, bodyweight: bodyweight),
                 const SizedBox(height: 24),
               ],
               // No one-rep max on a hold. There is no rep to take a maximum
               // of, and the whole panel — including the "test your 1RM"
               // prompt inside it — would be asking about a number that does
-              // not exist for a plank.
-              if (!holds) ...[
+              // not exist for a plank. Nor at bodyweight: there is no weight
+              // to take one of, and the panel would only ask for a tested
+              // max the log can never estimate.
+              if (!holds && !bodyweight) ...[
                 _OneRmBadge(exerciseId: exerciseId, best: bestOneRm),
                 const SizedBox(height: 24),
               ],
               Text(
                 holds
                     ? l10n.progressExerciseLongestHold
+                    : bodyweight
+                    ? l10n.progressExerciseMostReps
                     : l10n.progressExerciseTopSetWeight,
                 style: theme.textTheme.titleMedium,
               ),
@@ -90,6 +96,8 @@ class ExerciseProgressScreen extends ConsumerWidget {
               Text(
                 holds
                     ? l10n.progressExerciseLongestHoldCaption
+                    : bodyweight
+                    ? l10n.progressExerciseMostRepsCaption
                     : l10n.progressExerciseTopSetCaption,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -371,9 +379,15 @@ class _TestedOneRmDialogState extends State<_TestedOneRmDialog> {
 }
 
 class _RecordsRow extends ConsumerWidget {
-  const _RecordsRow({required this.records});
+  const _RecordsRow({required this.records, required this.bodyweight});
 
   final PersonalRecords records;
+
+  /// Only ever done at bodyweight (see [isBodyweightSeries]). The heaviest
+  /// set is then the one with the most reps, and the best volume is a count
+  /// of reps: shown as "36 kg" it would be reps dressed as kilograms, and as
+  /// "79 lbs" reps converted as if they were.
+  final bool bodyweight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -403,6 +417,13 @@ class _RecordsRow extends ConsumerWidget {
                       l10n: l10n,
                     ),
                   )
+                : bodyweight
+                ? _RecordTile(
+                    icon: LucideIcons.dumbbell,
+                    label: l10n.progressRecordMostReps,
+                    value: l10n.workoutReps(records.repsAtHeaviest),
+                    detail: formatShortDate(records.heaviestDate, l10n: l10n),
+                  )
                 : _RecordTile(
                     icon: LucideIcons.dumbbell,
                     label: l10n.progressRecordHeaviest,
@@ -425,6 +446,8 @@ class _RecordsRow extends ConsumerWidget {
                   : l10n.progressRecordBestVolume,
               value: hold
                   ? formatSetDuration(records.bestSeconds)
+                  : bodyweight
+                  ? l10n.workoutReps(records.bestVolume.round())
                   : formatWeightUnit(records.bestVolume, unit, l10n: l10n),
               detail: l10n.progressRecordInASession(
                 formatShortDate(

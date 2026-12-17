@@ -15,6 +15,13 @@ void main() {
       expect(formatWeight(100), '100');
     });
 
+    test('a quarter kilo keeps both decimals', () {
+      // One decimal would print 82.25 as "82.3", a weight nobody picked.
+      expect(formatWeight(82.25), '82.25');
+      expect(formatWeight(1234.75), '1,234.75');
+      expect(formatWeight(82.3), '82.3');
+    });
+
     test('groups from four digits, as the design does', () {
       expect(formatWeight(9480), '9,480');
       expect(formatWeight(41040), '41,040');

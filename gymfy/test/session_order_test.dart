@@ -6,6 +6,7 @@
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymfy/features/workout/data/next_set.dart';
 import 'package:gymfy/features/workout/data/session_repository.dart';
 import 'package:gymfy/features/workout/data/workout_repository.dart';
 import 'package:gymfy/shared/database/app_database.dart';
@@ -204,6 +205,29 @@ void main() {
       // The plan slot moved to the replacement; the kept bench has none.
       expect(entries[0].planned, isNull);
       expect(entries[1].planned?.id, bench.planned!.id);
+    });
+
+    test('the kept exercise is not work still to do', () async {
+      // Four planned sets of bench: one done, then the bench was taken and
+      // the dips did the other four. Once they are done the workout moves on
+      // to the curl — not back to the bench, asking for "Set 2 of 3".
+      await plans.addExerciseToDay(dayId, 'bench', sets: 4);
+      await plans.addExerciseToDay(dayId, 'curl');
+      final id = await sessions.startSession(dayId: dayId, name: 'Push');
+      await logOne(id, 'bench');
+      final bench = (await sessions.watchSessionExercises(id).first).first;
+      await sessions.swapExercise(
+        sessionExerciseId: bench.row.id,
+        exerciseId: 'dip',
+      );
+      for (var i = 0; i < 4; i++) {
+        await logOne(id, 'dip');
+      }
+
+      final entries = await sessions.watchSessionExercises(id).first;
+      final sets = await sessions.watchSessionSets(id).first;
+      expect(currentSessionEntry(entries, sets)?.exercise.id, 'curl');
+      expect(isEntryDone(entries.first, sets, order: entries), isTrue);
     });
   });
 

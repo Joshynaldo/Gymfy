@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../shared/data/current_day.dart';
 import '../../../shared/database/app_database.dart';
 import '../../../shared/models/set_type.dart';
 
@@ -123,11 +125,17 @@ MuscleFatigueRepository muscleFatigueRepository(Ref ref) {
 
 /// Current fatigue per muscle.
 ///
-/// Reads the clock once per watch rather than ticking: fatigue changes on the
-/// scale of hours, so a map that redrew every second would burn battery to show
-/// the same picture. Re-entering the tab re-reads it.
+/// Reads the clock when it is built rather than ticking: fatigue changes on
+/// the scale of hours, so a map that redrew every second would burn battery to
+/// show the same picture.
+///
+/// Built again on a new day ([currentDayProvider]). This provider lives as
+/// long as the app, and Android keeps that alive in the background for days;
+/// with the clock read only once, Monday's chest session still showed fully
+/// fatigued on Friday, and every set logged since counted as done that very
+/// moment. A day is fine enough against a two-day half-life: the map is at
+/// most about a day's decay behind, where before it never moved at all.
 final muscleFatigueProvider = StreamProvider<Map<String, double>>((ref) {
-  return ref
-      .watch(muscleFatigueRepositoryProvider)
-      .watchFatigue(DateTime.now());
+  ref.watch(currentDayProvider);
+  return ref.watch(muscleFatigueRepositoryProvider).watchFatigue(clock.now());
 });

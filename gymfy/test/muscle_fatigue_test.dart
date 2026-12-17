@@ -4,12 +4,16 @@
 // repository to prove the warm-up filter and the time window are really wired
 // to the query rather than only to the maths.
 
+import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymfy/features/muscle_map/data/muscle_fatigue_repository.dart';
+import 'package:gymfy/features/muscle_map/data/muscle_volume_repository.dart';
 import 'package:gymfy/features/workout/data/session_repository.dart';
 import 'package:gymfy/features/workout/data/workout_repository.dart';
+import 'package:gymfy/shared/data/current_day.dart';
 import 'package:gymfy/shared/database/app_database.dart';
 
 final _now = DateTime(2026, 8, 24, 18);
@@ -260,6 +264,94 @@ void main() {
 
       final result = await fatigue.watchFatigue(_now).first;
       expect(result['chest'], closeTo(1.0, 0.001));
+    });
+  });
+
+  // The body map's providers live as long as the app, and Android keeps that
+  // alive in the background for days. Each read the clock once, when it was
+  // built, so fatigue never decayed and "the last 7 days" never moved on.
+  // Coming back on a new day ([currentDayProvider]) now builds them again.
+  group('kept open across days', () {
+    /// Runs [body] against a fresh database with one working set of bench
+    /// press logged at [_now], on a clock that starts there and that [body]
+    /// moves on with `setNow`.
+    Future<void> withOneSet(
+      Future<void> Function(
+        ProviderContainer container,
+        void Function(DateTime) setNow,
+      )
+      body,
+    ) {
+      var now = _now;
+      return withClock(Clock(() => now), () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        final container = ProviderContainer(
+          overrides: [appDatabaseProvider.overrideWithValue(db)],
+        );
+        try {
+          await db
+              .into(db.exercises)
+              .insert(
+                ExercisesCompanion.insert(
+                  id: 'barbell_bench_press',
+                  name: 'Barbell Bench Press',
+                  muscleIds: const ['chest', 'triceps'],
+                ),
+              );
+          final id = await db
+              .into(db.workoutSessions)
+              .insert(
+                WorkoutSessionsCompanion.insert(
+                  name: 'Push',
+                  startedAt: Value(_now),
+                ),
+              );
+          await SessionRepository(db).logSet(
+            sessionId: id,
+            exerciseId: 'barbell_bench_press',
+            setNumber: 1,
+            weight: 100,
+            reps: 5,
+          );
+          await body(container, (value) => now = value);
+        } finally {
+          container.dispose();
+          await db.close();
+        }
+      });
+    }
+
+    test('fatigue decays when the app comes back days later', () {
+      return withOneSet((container, setNow) async {
+        container.listen(muscleFatigueProvider, (_, _) {});
+        final fresh = await container.read(muscleFatigueProvider.future);
+        expect(fresh['chest'], closeTo(1 / 12, 0.0001));
+
+        // Four days on — two half-lives — and back in the foreground.
+        setNow(_now.add(const Duration(days: 4)));
+        container.read(currentDayProvider.notifier).check();
+
+        final later = await container.read(muscleFatigueProvider.future);
+        expect(later['chest'], closeTo(1 / 12 / 4, 0.0001));
+      });
+    });
+
+    test('the weekly map lets go of a session over a week old', () {
+      return withOneSet((container, setNow) async {
+        container.listen(weeklyMuscleIntensitiesProvider, (_, _) {});
+        final thisWeek = await container.read(
+          weeklyMuscleIntensitiesProvider.future,
+        );
+        expect(thisWeek['chest'], 1.0);
+
+        setNow(_now.add(const Duration(days: 8)));
+        container.read(currentDayProvider.notifier).check();
+
+        expect(
+          await container.read(weeklyMuscleIntensitiesProvider.future),
+          isEmpty,
+        );
+      });
     });
   });
 }

@@ -2,11 +2,15 @@
 // them, and the difference between deleting one that has history and one that
 // doesn't.
 
+import 'dart:io';
+
 // `show Value` only: drift's full export includes an `isNotNull` that would
 // shadow the matcher of the same name.
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymfy/features/backup/data/backup_format.dart'
+    show isSafePhotoName;
 import 'package:gymfy/features/exercises/data/exercise_repository.dart';
 import 'package:gymfy/shared/database/app_database.dart';
 import 'package:gymfy/shared/models/muscle_ids.dart';
@@ -207,6 +211,114 @@ void main() {
         await repo.deleteCustom((await repo.watchExercise(id).first)!),
         isTrue,
       );
+    });
+  });
+
+  group('pictures', () {
+    late AppDatabase db;
+    late ExerciseRepository repo;
+    late Directory temp;
+    late Directory images;
+
+    setUp(() {
+      db = AppDatabase.forTesting(NativeDatabase.memory());
+      temp = Directory.systemTemp.createTempSync('gymfy_exercise_images');
+      images = Directory('${temp.path}/exercise_images')..createSync();
+      repo = ExerciseRepository(db, imagesDir: () async => images);
+    });
+
+    tearDown(() async {
+      await db.close();
+      temp.deleteSync(recursive: true);
+    });
+
+    /// A "gallery" file with [bytes] in it, the way the picker hands one over.
+    File picked(String name, List<int> bytes) =>
+        File('${temp.path}/$name')..writeAsBytesSync(bytes);
+
+    Future<String> createFly() => repo.createCustom(
+      name: 'Cable Fly',
+      isPlateLoaded: false,
+      muscleIds: const [MuscleId.chest],
+    );
+
+    Future<void> setImage(String id, String? path) => repo.updateCustom(
+      id: id,
+      name: 'Cable Fly',
+      isPlateLoaded: false,
+      muscleIds: const [MuscleId.chest],
+      imagePath: path,
+    );
+
+    test('a replacement picture is saved under a new path', () async {
+      // Images are cached by path. Writing the new picture over the old file
+      // kept the old one on screen — on the detail screen and in the edit
+      // form — until the app was restarted.
+      final id = await createFly();
+      final first = await repo.saveImage(
+        picked('a.jpg', [1, 1, 1]),
+        exerciseId: id,
+      );
+      await setImage(id, first);
+
+      final second = await repo.saveImage(
+        picked('b.jpg', [2, 2, 2]),
+        exerciseId: id,
+      );
+
+      expect(second, isNot(first));
+      expect(File(second).readAsBytesSync(), [2, 2, 2]);
+    });
+
+    test('the picture it replaced is deleted once the row moves on', () async {
+      final id = await createFly();
+      final first = await repo.saveImage(picked('a.jpg', [1]), exerciseId: id);
+      await setImage(id, first);
+      final second = await repo.saveImage(picked('b.png', [2]), exerciseId: id);
+
+      // Still there until the edit is saved: backing out of the form must
+      // leave the old picture in place.
+      expect(File(first).existsSync(), isTrue);
+
+      await setImage(id, second);
+
+      expect(File(first).existsSync(), isFalse);
+      expect(File(second).existsSync(), isTrue);
+      expect((await repo.watchExercise(id).first)!.gifPath, second);
+    });
+
+    test('removing the picture removes its file', () async {
+      final id = await createFly();
+      final path = await repo.saveImage(picked('a.jpg', [1]), exerciseId: id);
+      await setImage(id, path);
+
+      await setImage(id, null);
+
+      expect(File(path).existsSync(), isFalse);
+    });
+
+    test('saving with the picture unchanged keeps it', () async {
+      final id = await createFly();
+      final path = await repo.saveImage(picked('a.jpg', [1]), exerciseId: id);
+      await setImage(id, path);
+
+      await setImage(id, path);
+
+      expect(File(path).existsSync(), isTrue);
+    });
+
+    test('the name is always one a backup will carry', () async {
+      // A backup skips any picture whose name fails this, without a word —
+      // so the unique part must not push a long exercise name over it.
+      final id = await repo.createCustom(
+        name: 'Very ' * 40,
+        isPlateLoaded: false,
+        muscleIds: const [MuscleId.chest],
+      );
+      final path = await repo.saveImage(picked('a.jpeg', [1]), exerciseId: id);
+
+      expect(isSafePhotoName(path.split('/').last), isTrue);
+      expect(path, endsWith('.jpeg'));
     });
   });
 }

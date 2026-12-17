@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/theme/accent_color.dart';
 import '../../../l10n/l10n.dart';
 import '../../../shared/database/app_database.dart';
+import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/name_prompt_dialog.dart';
 import '../data/workout_repository.dart';
 import '../../../shared/widgets/glass_app_bar.dart';
@@ -61,10 +62,12 @@ class SplitListScreen extends ConsumerWidget {
           );
         },
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: AppButton(
+        label: context.l10n.workoutNewSplit,
+        icon: LucideIcons.plus,
+        expand: false,
         onPressed: () => createSplit(context, ref),
-        icon: const Icon(LucideIcons.plus),
-        label: Text(context.l10n.workoutNewSplit),
       ),
     );
   }

@@ -35,12 +35,9 @@ extension MeasurementDisplay on MeasurementField {
     AppLocalizations? l10n,
   }) {
     if (!isWeight) return formatWeight(stored, l10n: l10n);
-    // Rounded so a converted weight doesn't read as 181.88499 lbs.
-    return formatWeightIn(
-      roundToLoadable(stored, weightUnit),
-      weightUnit,
-      l10n: l10n,
-    );
+    // Rounded so a converted weight doesn't read as 181.88499 lbs, but not
+    // past what was weighed: 82.25 kg picked on the wheel stays 82.25.
+    return formatWeight(displayWeightIn(stored, weightUnit), l10n: l10n);
   }
 
   /// Formats a stored value with its unit label, e.g. "82.5 kg" or "94 cm".

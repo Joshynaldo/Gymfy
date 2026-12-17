@@ -133,11 +133,18 @@ class PlanShareRepository {
         // than left to insertion order, so the plan reads the same after a
         // reorder elsewhere in the day has started using the column.
         var position = 0;
+        // A lift goes into a day once, at its first place. A file can list
+        // one twice — exported from a day planned before duplicates were
+        // refused, or written by hand — and in a live session both copies
+        // would share one list of sets, so a finished exercise came back as
+        // unfinished. The same guard the history import uses.
+        final placed = <String>{};
         for (final exercise in day.exercises) {
           // Belt and braces — `SharedDay.fromJson` already drops these, but a
           // document built in code could still carry one, and a blank id would
           // put a nameless exercise in the library forever.
           if (exercise.exerciseId.isEmpty) continue;
+          if (!placed.add(exercise.exerciseId)) continue;
           await _ensureExercise(exercise);
           await _db
               .into(_db.workoutExercises)

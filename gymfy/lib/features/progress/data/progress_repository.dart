@@ -166,24 +166,26 @@ class ProgressRepository {
   ///
   /// Warm-ups and drop sets don't qualify an exercise: an empty chart is a
   /// worse answer than not offering the chart at all.
+  ///
+  /// Asks for the exercises, with the sets only as a filter. It used to read
+  /// one exercise row per working set ever logged and throw the duplicates
+  /// away in Dart — thousands of rows built on the UI isolate, each time the
+  /// Progress tab came back after a set was saved, to end up with a few
+  /// dozen. The subquery still reads `logged_sets`, so the stream still
+  /// updates when a first working set gives an exercise its chart.
   Stream<List<Exercise>> watchExercisesWithHistory() {
-    final query = _db.select(_db.loggedSets).join([
-      innerJoin(
-        _db.exercises,
-        _db.exercises.id.equalsExp(_db.loggedSets.exerciseId),
-      ),
-    ])..where(_db.loggedSets.setType.isNotIn(strengthExcludedSetTypes));
+    final trained = _db.selectOnly(_db.loggedSets, distinct: true)
+      ..addColumns([_db.loggedSets.exerciseId])
+      ..where(_db.loggedSets.setType.isNotIn(strengthExcludedSetTypes));
+    final query = _db.select(_db.exercises)
+      ..where((e) => e.id.isInQuery(trained));
 
-    return query.watch().map((rows) {
-      final byId = <String, Exercise>{};
-      for (final row in rows) {
-        final exercise = row.readTable(_db.exercises);
-        byId[exercise.id] = exercise;
-      }
-      final list = byId.values.toList()
-        ..sort((a, b) => a.name.compareTo(b.name));
-      return list;
-    });
+    // Sorted here rather than in SQL, so the order is exactly what Dart's
+    // string comparison has always given (SQLite's ordering of text is not
+    // quite the same).
+    return query.watch().map(
+      (list) => [...list]..sort((a, b) => a.name.compareTo(b.name)),
+    );
   }
 
   /// One [ExerciseHistoryPoint] per session this exercise was trained in,

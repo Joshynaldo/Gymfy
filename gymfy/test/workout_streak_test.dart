@@ -58,20 +58,39 @@ void main() {
     late SessionRepository sessions;
     final today = DateTime(2026, 7, 24);
 
-    setUp(() {
+    setUp(() async {
       db = AppDatabase.forTesting(NativeDatabase.memory());
       sessions = SessionRepository(db);
+      // A logged set needs a real exercise to reference.
+      await db
+          .into(db.exercises)
+          .insert(
+            ExercisesCompanion.insert(
+              id: 'bench',
+              name: 'Bench Press',
+              muscleIds: const ['chest'],
+            ),
+          );
     });
 
     tearDown(() async {
       await db.close();
     });
 
-    /// A session finished on [day].
-    Future<void> finished(DateTime day) async {
+    /// A session finished on [day], with a set logged unless [empty].
+    Future<void> finished(DateTime day, {bool empty = false}) async {
       final id = await db
           .into(db.workoutSessions)
           .insert(WorkoutSessionsCompanion.insert(name: 'Push'));
+      if (!empty) {
+        await sessions.logSet(
+          sessionId: id,
+          exerciseId: 'bench',
+          setNumber: 1,
+          weight: 60,
+          reps: 8,
+        );
+      }
       await (db.update(db.workoutSessions)..where((t) => t.id.equals(id)))
           .write(WorkoutSessionsCompanion(completedAt: Value(day)));
     }
@@ -106,6 +125,24 @@ void main() {
       // Starting a workout and walking out isn't training, and a number that
       // can be gamed is worth nothing.
       expect(await streak(), 0);
+    });
+
+    test('a workout finished with nothing logged does not count', () async {
+      // Start, then Finish, with not one set in between: the same walk-out,
+      // one tap longer. The goals and the recap already don't count it.
+      await finished(today, empty: true);
+      await finished(DateTime(2026, 7, 23), empty: true);
+
+      expect(await streak(), 0);
+      expect((await sessions.watchStreaks(today: today).first).best, 0);
+    });
+
+    test('an empty workout does not bridge a gap', () async {
+      await finished(today);
+      await finished(DateTime(2026, 7, 23), empty: true);
+      await finished(DateTime(2026, 7, 22));
+
+      expect(await streak(), 1);
     });
 
     test('a rest day today does not break yesterday-onward', () async {

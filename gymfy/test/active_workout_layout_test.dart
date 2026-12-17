@@ -138,6 +138,66 @@ void main() {
     expect(rows, findsWidgets, reason: 'the others are rows under Up next');
   });
 
+  testWidgets('a finished exercise is not listed under Up next', (
+    tester,
+  ) async {
+    // Three of three on the bench: it is behind you, so it sits under Done,
+    // after what is still to come — not first in line, dots full.
+    await pump(
+      tester,
+      sets: [_set(_bench, 1), _set(_bench, 2), _set(_bench, 3)],
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('UP NEXT'), findsOneWidget);
+    expect(find.text('DONE'), findsOneWidget);
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('UP NEXT'), lessThan(top('Cable fly')));
+    expect(top('Cable fly'), lessThan(top('DONE')));
+    expect(top('DONE'), lessThan(top('Barbell bench press')));
+    expect(find.text('All planned sets done'), findsNothing);
+  });
+
+  testWidgets('a finished exercise is still one tap away', (tester) async {
+    // For a set more, or to fix one.
+    await pump(
+      tester,
+      sets: [_set(_bench, 1), _set(_bench, 2), _set(_bench, 3)],
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Barbell bench press'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byType(AppPanel),
+        matching: find.text('Barbell bench press'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Log set 4'), findsOneWidget);
+  });
+
+  testWidgets('once everything is done, there is no Up next — and it says so', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      sets: [
+        for (final exercise in [_bench, _incline, _fly])
+          for (var n = 1; n <= 3; n++) _set(exercise, n),
+      ],
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('UP NEXT'), findsNothing);
+    expect(find.text('DONE'), findsOneWidget);
+    // Reordering is still beside the list.
+    expect(find.text('Reorder'), findsOneWidget);
+    expect(find.text('All planned sets done'), findsOneWidget);
+  });
+
   testWidgets('tapping a row moves the card to it', (tester) async {
     // The bench is busy, so you do the flys now. Without this the screen
     // insists on an order the gym does not care about.

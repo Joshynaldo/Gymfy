@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import 'glass.dart';
@@ -28,20 +30,53 @@ class HyperBackdrop extends StatefulWidget {
 }
 
 class _HyperBackdropState extends State<HyperBackdrop>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _drift = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 120),
-  );
+    with WidgetsBindingObserver {
+  /// One full turn of the drift.
+  static const _cycle = Duration(seconds: 120);
+
+  /// How often the field is moved on.
+  ///
+  /// Not every frame, and this is the single biggest performance decision in
+  /// the glass theme. The orbs travel about three pixels a *second*, so at 60
+  /// frames a second each frame moved them a twentieth of a pixel — a change
+  /// no one can see, bought with a full-screen repaint, a re-composite of
+  /// every pane above it and a fresh blur under the navigation pill, sixty
+  /// times a second for the whole session. That was a phone that never got to
+  /// idle, and every other animation in the app competing with it for the
+  /// GPU: on older hardware, exactly the stutter that makes the app feel slow.
+  ///
+  /// Five steps a second moves the field about half a pixel at a time across
+  /// a gradient hundreds of pixels soft — indistinguishable from continuous —
+  /// for a twelfth of the work. While something else is animating, the field
+  /// simply holds between steps and its layer is reused as-is.
+  static const _step = Duration(milliseconds: 200);
+
+  /// Where in its cycle the drift is, 0..1.
+  final ValueNotifier<double> _drift = ValueNotifier<double>(0);
+
+  /// Time the drift has been running, so pausing it and starting again picks
+  /// up where it left off instead of jumping.
+  final Stopwatch _clock = Stopwatch();
+  Timer? _timer;
+
+  bool _wanted = false;
+  AppLifecycleState? _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = WidgetsBinding.instance.lifecycleState;
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Started from the theme rather than from initState. Starting it eagerly
-    // left a ticker running for the life of the app on every flat theme —
-    // nothing to see, a wake-up every frame, and a widget tree that never
-    // settles. It cost a phone battery all day and hung every widget test that
-    // waited for the app to come to rest.
+    // left it running for the life of the app on every flat theme — nothing
+    // to see, a wake-up every frame, and a widget tree that never settles. It
+    // cost a phone battery all day and hung every widget test that waited for
+    // the app to come to rest.
     // Reduced motion stops the drift but keeps the field. The orbs are not
     // decoration — a translucent pane over flat black is just another grey,
     // and every glass surface in the app depends on there being something
@@ -52,17 +87,43 @@ class _HyperBackdropState extends State<HyperBackdrop>
     // behind everything, and it never ends. Ambient movement in the corner of
     // the eye for the whole session is exactly what somebody turns the setting
     // on to be rid of.
-    final wanted =
+    _wanted =
         glassOf(context).enabled && !MediaQuery.disableAnimationsOf(context);
-    if (wanted && !_drift.isAnimating) {
-      _drift.repeat();
-    } else if (!wanted && _drift.isAnimating) {
-      _drift.stop();
+    _sync();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // A timer, unlike a ticker, keeps firing with the app in the background.
+    // Nothing is drawn then, but each tick would still wake the phone to
+    // compute a position for a screen nobody is looking at.
+    _lifecycle = state;
+    _sync();
+  }
+
+  void _sync() {
+    final run =
+        _wanted &&
+        (_lifecycle == null || _lifecycle == AppLifecycleState.resumed);
+    if (run && _timer == null) {
+      _clock.start();
+      _timer = Timer.periodic(_step, (_) => _advance());
+    } else if (!run && _timer != null) {
+      _timer!.cancel();
+      _timer = null;
+      _clock.stop();
     }
+  }
+
+  void _advance() {
+    final cycle = _cycle.inMilliseconds;
+    _drift.value = (_clock.elapsedMilliseconds % cycle) / cycle;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
     _drift.dispose();
     super.dispose();
   }
@@ -76,12 +137,12 @@ class _HyperBackdropState extends State<HyperBackdrop>
       children: [
         Positioned.fill(
           child: RepaintBoundary(
-            // Repainted from the controller directly rather than through an
-            // AnimatedBuilder. The builder rebuilt this subtree once per
-            // frame, which meant a brand-new painter every frame — and the
-            // painter does real work in its constructor. Handing the
-            // controller to `repaint:` gives one painter that lives across
-            // the whole drift and is only replaced when the accent changes.
+            // Repainted from the drift directly rather than through an
+            // AnimatedBuilder. The builder rebuilt this subtree on every
+            // step, which meant a brand-new painter each time — and the
+            // painter does real work in its constructor. Handing the drift
+            // to `repaint:` gives one painter that lives across the whole
+            // session and is only replaced when the accent changes.
             child: CustomPaint(
               painter: _BackdropPainter(
                 drift: _drift,
@@ -105,7 +166,7 @@ class _HyperBackdropState extends State<HyperBackdrop>
 /// Android hardware this app targets.
 class _BackdropPainter extends CustomPainter {
   _BackdropPainter({
-    required Animation<double> drift,
+    required ValueListenable<double> drift,
     required this.accent,
     required this.ground,
   }) : _drift = drift,
@@ -123,9 +184,9 @@ class _BackdropPainter extends CustomPainter {
        _groundPaint = Paint()..color = ground,
        super(repaint: drift);
 
-  /// 0..1, wrapping. One full turn of the drift. Read per frame; the painter
-  /// itself outlives the frame.
-  final Animation<double> _drift;
+  /// 0..1, wrapping. One full turn of the drift. Read per repaint; the painter
+  /// itself outlives the repaint.
+  final ValueListenable<double> _drift;
   final Color accent;
   final Color ground;
 

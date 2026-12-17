@@ -484,6 +484,68 @@ void main() {
       );
     });
 
+    test(
+      'a lift listed twice in a day goes in once, at its first place',
+      () async {
+        // A file exported from a day planned before duplicates were refused,
+        // or written by hand. In a live session both copies would share one
+        // list of sets, and the finished one would come back as work to do.
+        await db
+            .into(db.exercises)
+            .insert(
+              ExercisesCompanion.insert(
+                id: 'barbell_row',
+                name: 'Barbell Row',
+                muscleIds: const ['back'],
+              ),
+            );
+        const doubled = SharedSplit(
+          name: 'Doubled',
+          days: [
+            SharedDay(
+              name: 'Day',
+              weekdays: [1],
+              exercises: [
+                SharedExercise(
+                  exerciseId: 'barbell_bench_press',
+                  name: 'Barbell Bench Press',
+                  muscleIds: ['chest'],
+                  sets: 4,
+                  reps: 6,
+                ),
+                SharedExercise(
+                  exerciseId: 'barbell_row',
+                  name: 'Barbell Row',
+                  muscleIds: ['back'],
+                  sets: 3,
+                  reps: 10,
+                ),
+                SharedExercise(
+                  exerciseId: 'barbell_bench_press',
+                  name: 'Barbell Bench Press',
+                  muscleIds: ['chest'],
+                  sets: 3,
+                  reps: 10,
+                ),
+              ],
+            ),
+          ],
+        );
+
+        await share.import(doubled, name: 'Doubled');
+
+        final splitId = (await workout.watchSplits().first).single.id;
+        final dayId = (await workout.watchDays(splitId).first).single.id;
+        final planned = await workout.watchDayExercises(dayId).first;
+        expect(planned.map((p) => p.exercise.id), [
+          'barbell_bench_press',
+          'barbell_row',
+        ]);
+        expect(planned.first.entry.defaultSets, 4);
+        expect(planned.map((p) => p.entry.position), [0, 1]);
+      },
+    );
+
     test('a blank exercise is dropped when the file is read', () async {
       final source = jsonEncode({
         'format': planFormatTag,

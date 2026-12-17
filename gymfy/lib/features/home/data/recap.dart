@@ -3,7 +3,11 @@
 // Everything here is pure: it takes a flat list of logged sets and returns the
 // numbers the Home tab charts. The database query lives in recap_repository.dart
 // so this file can be tested without one, which matters because the bucket
-// boundaries and the personal-record walk are where the bugs would hide.
+// boundaries are where the bugs would hide.
+//
+// Personal records are not judged here: they have one definition, in
+// personal_records.dart, and the recap only adds up its counts
+// ([recordsInPeriod]).
 //
 // Volumes are kilograms, like everything stored; the UI converts for display.
 
@@ -83,7 +87,6 @@ class RecapSummary {
     required this.totalVolumeKg,
     required this.sessions,
     required this.muscleSets,
-    required this.personalRecords,
   });
 
   final RecapPeriod period;
@@ -101,9 +104,6 @@ class RecapSummary {
   /// be measuring load, not attention. Counting sets asks the question people
   /// mean: how much work did each muscle get?
   final Map<String, int> muscleSets;
-
-  /// How many personal records were set inside the period.
-  final int personalRecords;
 
   bool get isEmpty => sessions == 0;
 }
@@ -177,36 +177,33 @@ int bucketIndexFor(DateTime date, List<DateTime> starts, RecapGrain grain) {
   return -1;
 }
 
-/// Counts personal records per date.
+/// How many personal records were set inside [recap]'s period.
 ///
-/// A PR is a set heavier than anything previously logged for that exercise.
-/// The walk has to cover ALL history, not just the period: whether today's
-/// 100 kg bench is a record depends on every bench before it. The first ever
-/// set of an exercise doesn't count — otherwise trying a new machine would
-/// read as a personal best.
-Map<DateTime, int> personalRecordDates(List<RecapSet> allSets) {
-  final sorted = [...allSets]..sort((a, b) => a.date.compareTo(b.date));
-  final best = <String, double>{};
-  final records = <DateTime, int>{};
-
-  for (final set in sorted) {
-    if (set.weight <= 0) continue; // Bodyweight work has no weight to beat.
-    final previous = best[set.exerciseId];
-    if (previous != null && set.weight > previous) {
-      final day = dateOnly(set.date);
-      records[day] = (records[day] ?? 0) + 1;
+/// [recordsByDay] is the whole log's count per day from the walk the workout
+/// summary and the reviews already use (`recordsByDayProvider`): working sets
+/// only, never an exercise's first session, and each kind of best once per
+/// workout. Only the window is applied here — whether a set was a record
+/// depends on every set before it, so that walk has to see all history. The
+/// window is the recap's own buckets, so the count and the charts beside it
+/// always cover the same days.
+///
+/// The recap used to keep a looser rule of its own, one record per heavier
+/// set with warm-ups included, and called a first session's ramp of 20, 40,
+/// 60 and 70 kg three records while its own summary listed none.
+int recordsInPeriod(Map<DateTime, int> recordsByDay, RecapSummary recap) {
+  final starts = [for (final bucket in recap.buckets) bucket.start];
+  var count = 0;
+  recordsByDay.forEach((day, records) {
+    if (bucketIndexFor(day, starts, recap.period.grain) >= 0) {
+      count += records;
     }
-    if (previous == null || set.weight > previous) {
-      best[set.exerciseId] = set.weight;
-    }
-  }
-  return records;
+  });
+  return count;
 }
 
 /// Builds the recap for [period] from every logged set.
 ///
-/// [allSets] is the complete history, not just the period — personal records
-/// can't be judged from a window.
+/// [allSets] may be the whole log; sets outside the period are skipped.
 RecapSummary summariseRecap({
   required RecapPeriod period,
   required DateTime today,
@@ -237,12 +234,6 @@ RecapSummary summariseRecap({
     }
   }
 
-  final records = personalRecordDates(allSets);
-  var recordCount = 0;
-  records.forEach((day, count) {
-    if (bucketIndexFor(day, starts, period.grain) >= 0) recordCount += count;
-  });
-
   return RecapSummary(
     period: period,
     buckets: [
@@ -257,6 +248,5 @@ RecapSummary summariseRecap({
     totalVolumeKg: totalVolume,
     sessions: allSessions.length,
     muscleSets: muscleSets,
-    personalRecords: recordCount,
   );
 }

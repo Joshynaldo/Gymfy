@@ -86,14 +86,22 @@ String formatDecimal(
 /// fractional plates show one decimal place (62.5). Keeps the UI tidy while
 /// still supporting half-kilo / half-pound increments.
 ///
+/// A quarter (82.25, 22.75) keeps both decimals. The weight wheel offers
+/// quarter kilos, and one decimal would print the 82.25 you picked as "82.3",
+/// a number nobody picked.
+///
 /// Thousands are grouped, because a weight on the bar and a season's volume are
 /// the same function's output: "62.5" needs nothing, and "41040" is a number you
 /// have to count the digits of. Grouping is what makes the second readable at a
 /// glance, and it costs the first nothing. In German the same two read "62,5"
 /// and "41.040".
 String formatWeight(double weight, {AppLocalizations? l10n}) {
+  // Four quarters to the unit: an odd count is .25 or .75.
+  final quarters = weight * 4;
   final text = weight == weight.roundToDouble()
       ? weight.toStringAsFixed(0)
+      : quarters == quarters.roundToDouble() && quarters.round().isOdd
+      ? weight.toStringAsFixed(2)
       : weight.toStringAsFixed(1);
   return _localiseSeparators(_groupThousands(text), l10n);
 }

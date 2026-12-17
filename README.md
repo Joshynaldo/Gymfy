@@ -153,9 +153,10 @@ still has no internet permission.
   into a folder you pick, keeping the newest 10.
 - **Export everything** to CSV or JSON at any time, for spreadsheets or other
   apps.
-- **About 1,270 built-in exercises** covering 18 muscle groups, including
-  cardio and plyometrics, each with an animated preview. Add as many of your
-  own as you like.
+- **About 300 built-in exercises**: the lifts people actually train, on
+  each piece of equipment that changes them, plus calisthenics, kettlebell
+  work and cardio machines, each with a sharp animated preview. Add as many
+  of your own as you like.
 
 ### In your language
 - **English and German.** Gymfy follows your phone's language, or you can pick

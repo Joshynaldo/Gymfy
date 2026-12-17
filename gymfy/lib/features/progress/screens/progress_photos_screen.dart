@@ -10,6 +10,7 @@ import '../../../shared/utils/dates.dart';
 import '../../../shared/utils/format.dart';
 import '../data/photo_repository.dart';
 import '../widgets/photo_file_image.dart';
+import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/glass_app_bar.dart';
 import '../../../shared/widgets/glass_scaffold.dart';
 import '../../../app/theme/glass.dart';
@@ -77,10 +78,12 @@ class _ProgressPhotosScreenState extends ConsumerState<ProgressPhotosScreen> {
                 ),
               ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: AppButton(
+        label: l10n.progressPhotosAdd,
+        icon: LucideIcons.imagePlus,
+        expand: false,
         onPressed: _busy ? null : _addPhoto,
-        icon: const Icon(LucideIcons.imagePlus),
-        label: Text(l10n.progressPhotosAdd),
       ),
     );
   }

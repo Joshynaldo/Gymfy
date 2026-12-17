@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../shared/widgets/app_picker.dart';
+import '../../../shared/widgets/app_segmented.dart';
 import '../data/logging_preferences.dart';
 import '../../../shared/widgets/lucide_icons.dart';
 
@@ -35,18 +36,17 @@ class LoggingSettingsPanel extends ConsumerWidget {
                 style: theme.textTheme.bodyLarge,
               ),
               const SizedBox(height: 10),
-              SegmentedButton<EffortRatingMode>(
+              AppSegmented<EffortRatingMode>(
                 segments: [
                   for (final option in EffortRatingMode.values)
-                    ButtonSegment(
+                    (
                       value: option,
-                      label: Text(option.localizedLabel(l10n)),
+                      label: option.localizedLabel(l10n),
+                      leading: null,
                     ),
                 ],
-                selected: {mode},
-                showSelectedIcon: false,
-                onSelectionChanged: (selection) =>
-                    setEffortRatingMode(ref, selection.first),
+                selected: mode,
+                onChanged: (value) => setEffortRatingMode(ref, value),
               ),
               const SizedBox(height: 10),
               Text(

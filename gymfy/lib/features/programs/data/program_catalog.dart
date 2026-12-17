@@ -110,12 +110,15 @@ const bundledPrograms = <BundledProgram>[
   BundledProgram(
     id: 'full_body_5x5',
     name: 'Full Body 5×5',
-    summary: 'Two alternating barbell workouts, five sets of five',
+    summary: 'Two barbell workouts, five sets of five',
     description:
         'A classic linear-progression programme for building a strength base '
-        'on the big barbell lifts. Alternate workout A and workout B three '
-        'days a week and add a small amount of weight each time you complete '
-        'every rep. Simple, fast, and it works for months before it stops.',
+        'on the big barbell lifts. Workout A is scheduled for Monday and '
+        'Friday and Workout B for Wednesday. To alternate them properly, every '
+        'second week start Workout B on Monday and Friday and Workout A on '
+        'Wednesday from the Workout tab. Add a small amount of weight each '
+        'time you complete every rep. Simple, fast, and it works for months '
+        'before it stops.',
     level: ProgramLevel.beginner,
     daysPerWeek: 3,
   ),

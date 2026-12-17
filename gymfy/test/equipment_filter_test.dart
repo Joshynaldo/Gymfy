@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymfy/features/exercises/data/exercise_repository.dart';
 import 'package:gymfy/features/exercises/data/exercise_seed_data.dart';
+import 'package:gymfy/l10n/app_localizations.dart';
 import 'package:gymfy/shared/database/app_database.dart';
 import 'package:gymfy/shared/models/equipment.dart';
 import 'package:gymfy/features/exercises/widgets/equipment_filter_sheet.dart';
@@ -226,6 +227,187 @@ void main() {
 
       expect(options.muscles, ['chest', 'quads']);
       expect(options.equipment, [Equipment.barbell, Equipment.machine]);
+    });
+  });
+
+  group('searching in one pass', () {
+    // Every keystroke searches the whole library, about 300 exercises. The
+    // list and both bars used to be three separate passes, each lower-casing
+    // every name and muscle label it compared against; now it is one pass
+    // over keys worked out once. None of that may change what is found.
+    final raise = _exercise(
+      'raise',
+      'Lateral Raise',
+      muscles: ['side_deltoid'],
+      equipment: Equipment.dumbbell,
+    );
+    final library = [..._library, raise];
+    final en = lookupAppLocalizations(const Locale('en'));
+    final de = lookupAppLocalizations(const Locale('de'));
+
+    /// The rules written out the long way, as the separate passes had them.
+    ({List<String> ids, List<String> muscles, List<Equipment> equipment})
+    longWay(
+      String query,
+      Set<String> muscles,
+      Set<Equipment> equipment,
+      AppLocalizations? l10n,
+    ) {
+      bool keep(Exercise e, Set<String> m, Set<Equipment> q) =>
+          matchesExerciseSearch(
+            e,
+            query: query,
+            muscleFilters: m,
+            equipmentFilters: q,
+            l10n: l10n,
+          );
+      return (
+        ids: [
+          for (final e in library)
+            if (keep(e, muscles, equipment)) e.id,
+        ],
+        muscles: {
+          ...musclesIn(library.where((e) => keep(e, const {}, equipment))),
+          ...muscles,
+        }.toList()..sort(),
+        equipment: {
+          ...equipmentIn(library.where((e) => keep(e, muscles, const {}))),
+          ...equipment,
+        }.toList()..sort((a, b) => a.index.compareTo(b.index)),
+      );
+    }
+
+    test('finds exactly what the separate checks find', () {
+      for (final query in ['', 'press', 'PRESS ', 'delt', 'brust', 'zz']) {
+        for (final muscles in [
+          <String>{},
+          {'chest'},
+          {'quads', 'biceps'},
+        ]) {
+          for (final equipment in [
+            <Equipment>{},
+            {Equipment.cable},
+            {Equipment.machine, Equipment.dumbbell},
+          ]) {
+            for (final l10n in [null, en, de]) {
+              final result = searchExercises(
+                library,
+                query: query,
+                muscleFilters: muscles,
+                equipmentFilters: equipment,
+                l10n: l10n,
+              );
+              final expected = longWay(query, muscles, equipment, l10n);
+              final what = '"$query" $muscles $equipment ${l10n?.localeName}';
+              expect(
+                result.matches.map((e) => e.id),
+                expected.ids,
+                reason: what,
+              );
+              expect(result.muscles, expected.muscles, reason: what);
+              expect(result.equipment, expected.equipment, reason: what);
+            }
+          }
+        }
+      }
+    });
+
+    test('a muscle matches in English always, in German only in German', () {
+      List<String> found(String query, AppLocalizations? l10n) => [
+        for (final e in searchExercises(
+          library,
+          query: query,
+          muscleFilters: const {},
+          equipmentFilters: const {},
+          l10n: l10n,
+        ).matches)
+          e.id,
+      ];
+
+      expect(found('delt', null), ['raise']);
+      expect(found('delt', de), ['raise']);
+      expect(found('schulter', de), ['raise']);
+      // The labels are remembered per language: a German search first must
+      // not leave German names behind for an English one.
+      expect(found('schulter', en), isEmpty);
+      expect(found('schulter', null), isEmpty);
+    });
+
+    test('excluded exercises reach neither the list nor the chips', () {
+      final result = searchExercises(
+        library,
+        query: '',
+        muscleFilters: const {},
+        equipmentFilters: const {},
+        exclude: {'legpress'},
+      );
+
+      expect(result.matches.map((e) => e.id), isNot(contains('legpress')));
+      expect(result.muscles, isNot(contains('quads')));
+      expect(result.equipment, isNot(contains(Equipment.machine)));
+    });
+
+    group('the memo', () {
+      test('hands back the same answer while nothing has changed', () {
+        final memo = ExerciseSearchMemo();
+        final muscles = <String>{'chest'};
+        ExerciseSearchResult run() => memo.search(
+          library,
+          query: 'press',
+          muscleFilters: muscles,
+          equipmentFilters: const {},
+          l10n: en,
+        );
+
+        expect(identical(run(), run()), isTrue);
+      });
+
+      test('notices a filter set changed in place', () {
+        // Screens keep their filters in a set they add to and remove from,
+        // so comparing against the very same object would never see a change.
+        final memo = ExerciseSearchMemo();
+        final muscles = <String>{'chest'};
+        ExerciseSearchResult run() => memo.search(
+          library,
+          query: '',
+          muscleFilters: muscles,
+          equipmentFilters: const {},
+        );
+
+        final first = run();
+        muscles.add('quads');
+        final second = run();
+
+        expect(identical(first, second), isFalse);
+        expect(second.matches.map((e) => e.id), containsAll(['legpress']));
+      });
+
+      test('searches again for a new query, list or language', () {
+        final memo = ExerciseSearchMemo();
+        ExerciseSearchResult run(
+          List<Exercise> exercises,
+          String query,
+          AppLocalizations? l10n,
+        ) => memo.search(
+          exercises,
+          query: query,
+          muscleFilters: const {},
+          equipmentFilters: const {},
+          l10n: l10n,
+        );
+
+        final first = run(library, 'schulter', en);
+        expect(first.matches, isEmpty);
+        expect(identical(run(library, 'schulter', en), first), isTrue);
+
+        expect(run(library, 'schulter', de).matches, [raise]);
+        expect(run(library, 'curl', de).matches.map((e) => e.id), ['curl']);
+        // A new list from the database is a new answer even with the same
+        // query: the table changed underneath it.
+        final reloaded = [...library];
+        final again = run(library, 'curl', de);
+        expect(identical(run(reloaded, 'curl', de), again), isFalse);
+      });
     });
   });
 

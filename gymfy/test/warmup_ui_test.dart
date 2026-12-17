@@ -345,6 +345,8 @@ void main() {
           overrides: [
             ...defaultDisplayOverrides,
             workoutRepositoryProvider.overrideWithValue(repository),
+            // Nothing running, so the header offers Start.
+            inProgressSessionProvider.overrideWith((ref) => Stream.value(null)),
             dayProvider.overrideWith((ref, id) => Stream.value(_day)),
             dayExercisesProvider.overrideWith(
               (ref, dayId) => Stream.value([

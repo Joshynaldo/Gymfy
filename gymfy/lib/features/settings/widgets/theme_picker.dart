@@ -44,17 +44,13 @@ class ThemePicker extends ConsumerWidget {
             // quietly.
             itemHeight: 60,
             borderRadius: BorderRadius.circular(14),
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: theme.colorScheme.surfaceContainerHigh,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 8,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide.none,
-              ),
+            // The open list floats over the screen, so it takes the colour
+            // everything else that floats does rather than the page ground.
+            dropdownColor: theme.colorScheme.surfaceContainerHigh,
+            // Fill, corner and border come from the theme's field style, the
+            // same as every other field in the app.
+            decoration: const InputDecoration(
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             ),
             // The closed field shows only the swatch and the name; the
             // description would be clipped to one line and read as noise.

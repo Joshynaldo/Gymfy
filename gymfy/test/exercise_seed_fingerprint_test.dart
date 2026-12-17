@@ -1,6 +1,6 @@
 // The launch-time seed skips itself when the built-in library is unchanged.
 //
-// With ~1,270 built-in exercises the upsert costs real time before the first
+// With ~300 built-in exercises the upsert costs real time before the first
 // frame, so it only runs when the seed list differs from the one written last
 // time — in practice, the first launch after an update.
 
