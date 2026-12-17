@@ -8,7 +8,9 @@ import '../../../l10n/l10n.dart';
 import '../../../shared/data/body_profile.dart';
 import '../../../shared/data/lifter_sex.dart';
 import '../../../shared/data/settings_repository.dart';
+import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_picker.dart';
+import '../../../shared/widgets/app_segmented.dart';
 import '../../../shared/widgets/accent_swatch.dart';
 import '../../../shared/utils/units.dart';
 import '../../health_connect/data/health_connect_bridge.dart';
@@ -45,43 +47,58 @@ class SettingsScreen extends ConsumerWidget {
       body: (context) => ListView(
         padding: const EdgeInsets.only(bottom: 32) + barInsets(context),
         children: [
-          _SectionHeader(l10n.settingsSectionTheme),
-          const ThemePicker(),
-          const Divider(height: 1),
-          _SectionHeader(l10n.settingsSectionAccent),
-          const _AccentPicker(),
-          const Divider(height: 1),
-          _SectionHeader(l10n.settingsSectionUnits),
-          const _UnitPicker(),
-          const Divider(height: 1),
+          _Section(
+            title: l10n.settingsSectionTheme,
+            first: true,
+            children: const [ThemePicker()],
+          ),
+          _Section(
+            title: l10n.settingsSectionAccent,
+            children: const [_AccentPicker()],
+          ),
+          _Section(
+            title: l10n.settingsSectionUnits,
+            children: const [_UnitPicker()],
+          ),
           // Beside the units: both are about where you are rather than how
           // you train.
-          _SectionHeader(l10n.settingsSectionLanguage),
-          const _LanguageTile(),
-          const Divider(height: 1),
-          _SectionHeader(l10n.settingsSectionPlates),
-          const PlateInventoryPicker(),
-          const Divider(height: 1),
-          _SectionHeader(l10n.settingsSectionOverload),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: OverloadSettingsPanel(),
+          _Section(
+            title: l10n.settingsSectionLanguage,
+            children: const [_LanguageTile()],
           ),
-          const Divider(height: 1),
-          _SectionHeader(l10n.settingsSectionLogging),
-          const LoggingSettingsPanel(),
-          const Divider(height: 1),
-          _SectionHeader(l10n.settingsSectionYou),
-          const _NameTile(),
-          const _LifterSexTile(),
-          const _BodyProfileTiles(),
-          const Divider(height: 1),
-          _SectionHeader(l10n.settingsSectionRestTimer),
-          const _RestTimerPreferences(),
-          const Divider(height: 1),
-          _SectionHeader(l10n.settingsSectionData),
-          const _BackupTile(),
-          const _ExportTile(),
+          _Section(
+            title: l10n.settingsSectionPlates,
+            children: const [PlateInventoryPicker()],
+          ),
+          _Section(
+            title: l10n.settingsSectionOverload,
+            children: const [
+              Padding(
+                padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: OverloadSettingsPanel(),
+              ),
+            ],
+          ),
+          _Section(
+            title: l10n.settingsSectionLogging,
+            children: const [LoggingSettingsPanel()],
+          ),
+          _Section(
+            title: l10n.settingsSectionYou,
+            children: const [
+              _NameTile(),
+              _LifterSexTile(),
+              _BodyProfileTiles(),
+            ],
+          ),
+          _Section(
+            title: l10n.settingsSectionRestTimer,
+            children: const [_RestTimerPreferences()],
+          ),
+          _Section(
+            title: l10n.settingsSectionData,
+            children: const [_BackupTile(), _ExportTile()],
+          ),
           const _HealthConnectSection(),
         ],
       ),
@@ -97,13 +114,9 @@ class _HealthConnectSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!HealthConnectBridge.supported) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Divider(height: 1),
-        _SectionHeader(context.l10n.settingsSectionHealthConnect),
-        const HealthConnectSettingsPanel(),
-      ],
+    return _Section(
+      title: context.l10n.settingsSectionHealthConnect,
+      children: const [HealthConnectSettingsPanel()],
     );
   }
 }
@@ -147,23 +160,46 @@ class _ExportTile extends StatelessWidget {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.title);
+/// One group of settings: the shared section heading, and the rows under it
+/// on a single panel.
+///
+/// Settings used to be the one long screen drawn as a bare Material list —
+/// rows straight on the background, a hairline between groups — in an app
+/// where every other screen sits its content on cards. On the glass theme it
+/// was text floating loose over the backdrop with rules across it. Grouping
+/// each section onto a panel makes it the same kind of screen as Progress or
+/// More, and the panel edge does the separating the dividers used to.
+class _Section extends StatelessWidget {
+  const _Section({
+    required this.title,
+    required this.children,
+    this.first = false,
+  });
 
   final String title;
+  final List<Widget> children;
+
+  /// The topmost section, which needs less air above its heading.
+  final bool first;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-      child: Text(
-        title,
-        style: theme.textTheme.labelLarge?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSectionHeader(title: title, first: first),
+        AppPanel(
+          margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+          // The rows bring their own horizontal padding (ListTile's, or the
+          // 16 every settings panel already carries), so the panel adds only
+          // a little air above and below them.
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -230,15 +266,13 @@ class _UnitPicker extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SegmentedButton<WeightUnit>(
+          AppSegmented<WeightUnit>(
             segments: [
               for (final option in WeightUnit.values)
-                ButtonSegment(value: option, label: Text(option.label)),
+                (value: option, label: option.label, leading: null),
             ],
-            selected: {unit},
-            showSelectedIcon: false,
-            onSelectionChanged: (selection) =>
-                setWeightUnit(ref, selection.first),
+            selected: unit,
+            onChanged: (value) => setWeightUnit(ref, value),
           ),
           const SizedBox(height: 12),
           Text(
@@ -534,20 +568,21 @@ class _LifterSexTile extends ConsumerWidget {
                 : l10n.settingsBodyDiagramSubtitle(sex.name),
           ),
           const SizedBox(height: 8),
-          SegmentedButton<LifterSex?>(
+          // Nothing is highlighted while it is unset: no segment carries the
+          // null, so `selected` matches none of them.
+          AppSegmented<LifterSex?>(
             segments: [
               for (final option in LifterSex.values)
-                ButtonSegment(
+                (
                   value: option,
-                  label: Text(option.localizedLabel(l10n)),
+                  label: option.localizedLabel(l10n),
+                  leading: null,
                 ),
             ],
-            selected: {sex},
-            emptySelectionAllowed: true,
-            showSelectedIcon: false,
-            onSelectionChanged: (selection) => ref
+            selected: sex,
+            onChanged: (value) => ref
                 .read(settingsRepositoryProvider)
-                .write(lifterSexSetting, selection.first!.name),
+                .write(lifterSexSetting, value!.name),
           ),
         ],
       ),

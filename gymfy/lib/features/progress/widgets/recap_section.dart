@@ -11,6 +11,7 @@ import '../../../shared/widgets/chart_style.dart';
 import '../../muscle_map/data/muscle_colors.dart';
 import '../../home/data/recap.dart';
 import '../../home/data/recap_repository.dart';
+import '../../workout/data/personal_records.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_segmented.dart';
 
@@ -270,25 +271,34 @@ class _VolumeLine extends ConsumerWidget {
   }
 }
 
-class _SessionsCard extends StatelessWidget {
+class _SessionsCard extends ConsumerWidget {
   const _SessionsCard({required this.recap});
 
   final RecapSummary recap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final peak = recap.buckets.fold<int>(
       0,
       (m, b) => b.sessions > m ? b.sessions : m,
     );
+    // The records the workout summaries and the reviews count, added up over
+    // this period — so the number here is what those workouts' summaries
+    // listed, not a looser count of every heavier set. Watched here rather
+    // than in the section, so the whole-log walk only runs while there is a
+    // card showing its answer.
+    final records = recordsInPeriod(
+      ref.watch(recordsByDayProvider).value ?? const {},
+      recap,
+    );
 
     return _RecapCard(
       title: l10n.progressRecapWorkoutsTitle,
       headline: '${recap.sessions}',
-      detail: recap.personalRecords == 0
+      detail: records == 0
           ? l10n.progressRecapSessionsDetail(recap.period.name)
-          : l10n.progressRecapSessionsRecords(recap.personalRecords),
+          : l10n.progressRecapSessionsRecords(records),
       child: SizedBox(
         height: 140,
         child: SimpleBarChart(

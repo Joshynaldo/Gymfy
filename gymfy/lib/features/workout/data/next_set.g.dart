@@ -19,6 +19,9 @@ part of 'next_set.dart';
 /// or the wrist can move it too — mid-superset that is exactly what has to
 /// happen — and so the notification shows the exercise the card shows.
 /// Disposed with its last listener, like the screen state it replaced.
+///
+/// A pick lasts until the set that finishes the picked exercise, then hands
+/// the card back to the plan — see [afterWorkingSet].
 
 @ProviderFor(PickedExercise)
 final pickedExerciseProvider = PickedExerciseFamily._();
@@ -34,6 +37,9 @@ final pickedExerciseProvider = PickedExerciseFamily._();
 /// or the wrist can move it too — mid-superset that is exactly what has to
 /// happen — and so the notification shows the exercise the card shows.
 /// Disposed with its last listener, like the screen state it replaced.
+///
+/// A pick lasts until the set that finishes the picked exercise, then hands
+/// the card back to the plan — see [afterWorkingSet].
 final class PickedExerciseProvider
     extends $NotifierProvider<PickedExercise, String?> {
   /// The exercise you picked by hand on the active workout, if you picked one.
@@ -47,6 +53,9 @@ final class PickedExerciseProvider
   /// or the wrist can move it too — mid-superset that is exactly what has to
   /// happen — and so the notification shows the exercise the card shows.
   /// Disposed with its last listener, like the screen state it replaced.
+  ///
+  /// A pick lasts until the set that finishes the picked exercise, then hands
+  /// the card back to the plan — see [afterWorkingSet].
   PickedExerciseProvider._({
     required PickedExerciseFamily super.from,
     required int super.argument,
@@ -104,6 +113,9 @@ String _$pickedExerciseHash() => r'07a58b14056ba33c3de916a14b90b04b22cf643f';
 /// or the wrist can move it too — mid-superset that is exactly what has to
 /// happen — and so the notification shows the exercise the card shows.
 /// Disposed with its last listener, like the screen state it replaced.
+///
+/// A pick lasts until the set that finishes the picked exercise, then hands
+/// the card back to the plan — see [afterWorkingSet].
 
 final class PickedExerciseFamily extends $Family
     with $ClassFamilyOverride<PickedExercise, String?, String?, String?, int> {
@@ -127,6 +139,9 @@ final class PickedExerciseFamily extends $Family
   /// or the wrist can move it too — mid-superset that is exactly what has to
   /// happen — and so the notification shows the exercise the card shows.
   /// Disposed with its last listener, like the screen state it replaced.
+  ///
+  /// A pick lasts until the set that finishes the picked exercise, then hands
+  /// the card back to the plan — see [afterWorkingSet].
 
   PickedExerciseProvider call(int sessionId) =>
       PickedExerciseProvider._(argument: sessionId, from: this);
@@ -146,6 +161,9 @@ final class PickedExerciseFamily extends $Family
 /// or the wrist can move it too — mid-superset that is exactly what has to
 /// happen — and so the notification shows the exercise the card shows.
 /// Disposed with its last listener, like the screen state it replaced.
+///
+/// A pick lasts until the set that finishes the picked exercise, then hands
+/// the card back to the plan — see [afterWorkingSet].
 
 abstract class _$PickedExercise extends $Notifier<String?> {
   late final _$args = ref.$arg as int;

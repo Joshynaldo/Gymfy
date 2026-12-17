@@ -237,8 +237,10 @@ void main() {
     });
 
     test(
-      'a swapped-out exercise with sets stays out of the superset',
+      'a swapped-out exercise with sets keeps the replacement paired',
       () async {
+        // One round in, the cable is taken. Swapping the row for something
+        // else is no reason to stop alternating with the bench.
         final sessionId = await freeWorkout([_bench, _row]);
         await sessions.supersetWithNext(await entryId(sessionId, _bench));
         await sessions.logSet(
@@ -254,12 +256,11 @@ void main() {
           exerciseId: _curl,
         );
 
-        // The row's sets keep it in the list, just before the curl, on its
-        // own — so bench and curl no longer touch either.
+        // The row's sets keep it in the list, on its own, in front of the
+        // superset rather than in the middle of it.
         expect(await blocksOf(sessionId), [
-          [_bench],
           [_row],
-          [_curl],
+          [_bench, _curl],
         ]);
       },
     );

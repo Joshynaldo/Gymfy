@@ -307,6 +307,14 @@ class AppLocalizationsDe extends AppLocalizations {
       'Sagt dir, wenn die Satzpause vorbei ist.';
 
   @override
+  String get notificationRestOverNoVibrationChannel =>
+      'Pausentimer (ohne Vibration)';
+
+  @override
+  String get notificationRestOverNoVibrationChannelDescription =>
+      'Sagt dir ohne Vibration, wenn die Satzpause vorbei ist. Wird genutzt, solange „Vibrieren“ in den Gymfy-Einstellungen aus ist.';
+
+  @override
   String get settingsTitle => 'Einstellungen';
 
   @override
@@ -891,6 +899,11 @@ class AppLocalizationsDe extends AppLocalizations {
   String get workoutStartWorkout => 'Training starten';
 
   @override
+  String workoutResumeWorkout(String workout) {
+    return '$workout fortsetzen';
+  }
+
+  @override
   String get workoutAddExercises => 'Übungen hinzufügen';
 
   @override
@@ -1021,10 +1034,43 @@ class AppLocalizationsDe extends AppLocalizations {
   String get workoutFinish => 'Beenden';
 
   @override
+  String get workoutKeepGoing => 'Weitermachen';
+
+  @override
+  String get workoutDiscardEmptyTitle => 'Training verwerfen?';
+
+  @override
+  String get workoutDiscardEmptyMessage =>
+      'Du hast noch nichts geloggt, also gibt es nichts zu speichern.';
+
+  @override
+  String get workoutDiscard => 'Verwerfen';
+
+  @override
+  String get workoutFinishEarlyTitle => 'Training beenden?';
+
+  @override
+  String workoutFinishEarlyMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Bei $count Übungen fehlen noch geplante Sätze.',
+      one: 'Bei 1 Übung fehlen noch geplante Sätze.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get workoutAddExercise => 'Übung hinzufügen';
 
   @override
   String get workoutUpNext => 'ALS NÄCHSTES';
+
+  @override
+  String get workoutDoneCaps => 'ERLEDIGT';
+
+  @override
+  String get workoutAllPlannedDone => 'Alle geplanten Sätze erledigt';
 
   @override
   String get workoutReorder => 'Sortieren';
@@ -1839,11 +1885,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get programsFullBody5x5Summary =>
-      'Zwei abwechselnde Langhanteltrainings, fünf Sätze à fünf Wiederholungen';
+      'Zwei Langhanteltrainings, fünf Sätze à fünf Wiederholungen';
 
   @override
   String get programsFullBody5x5Description =>
-      'Ein klassisches Programm mit linearer Progression, um an den großen Langhantelübungen eine Kraftbasis aufzubauen. Wechsle an drei Tagen pro Woche zwischen Training A und Training B und leg jedes Mal etwas Gewicht drauf, wenn du alle Wiederholungen schaffst. Einfach, schnell – und es funktioniert monatelang, bevor es stockt.';
+      'Ein klassisches Programm mit linearer Progression, um an den großen Langhantelübungen eine Kraftbasis aufzubauen. Workout A ist für Montag und Freitag eingeplant, Workout B für Mittwoch. Damit sich beide richtig abwechseln, starte jede zweite Woche im Tab „Training“ montags und freitags Workout B und mittwochs Workout A. Leg jedes Mal etwas Gewicht drauf, wenn du alle Wiederholungen schaffst. Einfach, schnell – und es funktioniert monatelang, bevor es stockt.';
 
   @override
   String get programsUpperLowerSummary =>
@@ -3009,12 +3055,19 @@ class AppLocalizationsDe extends AppLocalizations {
   String get progressExerciseTopSetWeight => 'Topsatz-Gewicht';
 
   @override
+  String get progressExerciseMostReps => 'Meiste Wdh. pro Satz';
+
+  @override
   String get progressExerciseLongestHoldCaption =>
       'Das längste einzelne Halten pro Training.';
 
   @override
   String get progressExerciseTopSetCaption =>
       'Dein schwerster Satz pro Training.';
+
+  @override
+  String get progressExerciseMostRepsCaption =>
+      'Dein bester Satz pro Training, mit dem eigenen Körpergewicht.';
 
   @override
   String get progressExerciseTrendHint =>
@@ -3052,6 +3105,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get progressRecordHeaviest => 'Schwerster Satz';
+
+  @override
+  String get progressRecordMostReps => 'Meiste Wdh.';
 
   @override
   String get progressRecordMostTime => 'Längste Zeit';

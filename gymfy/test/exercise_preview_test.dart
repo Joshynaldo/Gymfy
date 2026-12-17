@@ -101,10 +101,11 @@ void main() {
 
     test('stays within the size budget', () {
       // All of it lands in the download; there is no server to stream from.
-      // ~1,270 128px WebPs come to about 23MB, so this isn't a limit to creep
-      // up against, it's a tripwire for something going wrong: a re-fetch at
-      // the 360px GIF size (hundreds of MB), or someone adding a handful of
-      // multi-megabyte files without noticing the total.
+      // ~300 360px WebPs come to about 18MB, so this isn't a limit to creep
+      // up against, it's a tripwire for something going wrong: the GIFs
+      // shipped unconverted (about 90MB), a much longer allow-list, or
+      // someone adding a handful of multi-megabyte files without noticing
+      // the total.
       final total = bundled().values.fold<int>(
         0,
         (sum, file) => sum + file.lengthSync(),

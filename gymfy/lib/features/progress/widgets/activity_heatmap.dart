@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/accent_color.dart';
 import '../../../l10n/l10n.dart';
+import '../../../shared/data/current_day.dart';
 import '../../../shared/utils/dates.dart';
 import '../../../shared/utils/format.dart';
 import '../../../shared/utils/weekday.dart';
@@ -71,6 +73,10 @@ class _ActivityHeatmapState extends ConsumerState<ActivityHeatmap> {
   /// with no way to ask "which day was that?" is a picture, not a record.
   DateTime? _selected;
 
+  /// Every square's date and the month names, worked out once per grid rather
+  /// than on every paint; see [_GridLayout].
+  _GridLayout? _layout;
+
   @override
   void initState() {
     super.initState();
@@ -85,7 +91,35 @@ class _ActivityHeatmapState extends ConsumerState<ActivityHeatmap> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _layout?.dispose();
     super.dispose();
+  }
+
+  /// The layout for [start], reused while nothing it depends on has changed.
+  ///
+  /// Kept so a rebuild with the same inputs hands the painter the very same
+  /// layout, which is what lets [_HeatmapPainter.shouldRepaint] say no.
+  _GridLayout _layoutFor({
+    required DateTime start,
+    required AppLocalizations l10n,
+    required Color labelColour,
+    required TextDirection textDirection,
+  }) {
+    final current = _layout;
+    if (current != null &&
+        current.start == start &&
+        current.l10n == l10n &&
+        current.labelColour == labelColour &&
+        current.textDirection == textDirection) {
+      return current;
+    }
+    current?.dispose();
+    return _layout = _GridLayout(
+      start: start,
+      l10n: l10n,
+      labelColour: labelColour,
+      textDirection: textDirection,
+    );
   }
 
   @override
@@ -94,14 +128,24 @@ class _ActivityHeatmapState extends ConsumerState<ActivityHeatmap> {
     final l10n = context.l10n;
     final accent = ref.watch(accentColorProvider);
     final minutes = ref.watch(activityMinutesProvider).value;
+    // The app's idea of today, so the grid moves on to a new day when Gymfy
+    // comes back to the foreground. Home stays built in the background, and
+    // read off the clock here the grid kept treating yesterday as today.
+    final currentDay = ref.watch(currentDayProvider);
 
     // Nothing finished yet — the Home tab already tells a new user what to do,
     // and an empty year of grey squares underneath would just be furniture.
     if (minutes == null || minutes.isEmpty) return const SizedBox.shrink();
 
-    final today = dateOnly(widget.today ?? DateTime.now());
+    final today = dateOnly(widget.today ?? currentDay);
     final start = activityGridStart(today);
     final palette = activityPalette(accent, theme.colorScheme);
+    final layout = _layoutFor(
+      start: start,
+      l10n: l10n,
+      labelColour: theme.colorScheme.onSurfaceVariant,
+      textDirection: Directionality.of(context),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -130,22 +174,26 @@ class _ActivityHeatmapState extends ConsumerState<ActivityHeatmap> {
                     child: SingleChildScrollView(
                       controller: _scrollController,
                       scrollDirection: Axis.horizontal,
-                      child: GestureDetector(
-                        onTapUp: (details) =>
-                            _selectAt(details.localPosition, start, today),
-                        child: CustomPaint(
-                          key: activityGridKey,
-                          size: const Size(activityGridWidth, _gridHeight),
-                          painter: _HeatmapPainter(
-                            start: start,
-                            today: today,
-                            minutes: minutes,
-                            palette: palette,
-                            selected: _selected,
-                            labelColour: theme.colorScheme.onSurfaceVariant,
-                            selectionColour: theme.colorScheme.onSurface,
-                            textDirection: Directionality.of(context),
-                            l10n: l10n,
+                      // A layer of its own. The scroll view repaints its child
+                      // on every frame of a drag, and without this boundary
+                      // that meant drawing the whole year — every square and
+                      // every month name — again for each pixel moved. With
+                      // it, a drag only slides the picture already drawn.
+                      child: RepaintBoundary(
+                        child: GestureDetector(
+                          onTapUp: (details) =>
+                              _selectAt(details.localPosition, start, today),
+                          child: CustomPaint(
+                            key: activityGridKey,
+                            size: const Size(activityGridWidth, _gridHeight),
+                            painter: _HeatmapPainter(
+                              layout: layout,
+                              today: today,
+                              minutes: minutes,
+                              palette: palette,
+                              selected: _selected,
+                              selectionColour: theme.colorScheme.onSurface,
+                            ),
                           ),
                         ),
                       ),
@@ -239,44 +287,95 @@ class _WeekdayLabels extends StatelessWidget {
   }
 }
 
+/// The parts of the grid that only change with its first day, the language and
+/// the label colour: each square's date and the month names along the top.
+///
+/// Worked out once and handed to every paint. The painter used to build 371
+/// dates, a date formatter and a laid-out paragraph per month name on each
+/// paint, for a picture that is the same until the next day.
+class _GridLayout {
+  _GridLayout({
+    required this.start,
+    required this.l10n,
+    required this.labelColour,
+    required this.textDirection,
+  }) {
+    var lastMonth = -1;
+    for (var week = 0; week < activityWeeks; week++) {
+      for (var row = 0; row < 7; row++) {
+        days.add(DateTime(start.year, start.month, start.day + week * 7 + row));
+      }
+
+      // A month label on the first column that belongs to a new month, so the
+      // year is readable without counting squares.
+      final columnStart = DateTime(
+        start.year,
+        start.month,
+        start.day + week * 7,
+      );
+      if (columnStart.month != lastMonth) {
+        lastMonth = columnStart.month;
+        monthLabels.add(
+          TextPainter(
+            text: TextSpan(
+              text: formatMonthAbbr(columnStart, l10n: l10n),
+              style: TextStyle(color: labelColour, fontSize: _labelFontSize),
+            ),
+            textDirection: textDirection,
+          )..layout(),
+        );
+      } else {
+        monthLabels.add(null);
+      }
+    }
+  }
+
+  final DateTime start;
+  final AppLocalizations l10n;
+  final Color labelColour;
+  final TextDirection textDirection;
+
+  /// Every square's date, a column of seven at a time: week `w`, row `r` is
+  /// `days[w * 7 + r]`.
+  final days = <DateTime>[];
+
+  /// One entry per column: its month name, laid out, or null where the column
+  /// is not the first of a month.
+  final monthLabels = <TextPainter?>[];
+
+  void dispose() {
+    for (final label in monthLabels) {
+      label?.dispose();
+    }
+  }
+}
+
 /// Draws the whole grid: month labels along the top, then a square per day.
 class _HeatmapPainter extends CustomPainter {
   _HeatmapPainter({
-    required this.start,
+    required this.layout,
     required this.today,
     required this.minutes,
     required this.palette,
     required this.selected,
-    required this.labelColour,
     required this.selectionColour,
-    required this.textDirection,
-    required this.l10n,
   });
 
-  final DateTime start;
+  /// The squares' dates and the month names, already worked out.
+  final _GridLayout layout;
   final DateTime today;
   final Map<DateTime, DayTraining> minutes;
   final List<Color> palette;
   final DateTime? selected;
-  final Color labelColour;
   final Color selectionColour;
-  final TextDirection textDirection;
-
-  /// For the month names along the top.
-  final AppLocalizations l10n;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..style = PaintingStyle.fill;
-    var lastMonth = -1;
 
     for (var week = 0; week < activityWeeks; week++) {
       for (var row = 0; row < 7; row++) {
-        final day = DateTime(
-          start.year,
-          start.month,
-          start.day + week * 7 + row,
-        );
+        final day = layout.days[week * 7 + row];
         // The grid ends on a Sunday, so the final column usually runs a few
         // days into the future. Those squares are left blank rather than drawn
         // as untrained days you failed to use.
@@ -306,43 +405,23 @@ class _HeatmapPainter extends CustomPainter {
         }
       }
 
-      // A month label on the first column that belongs to a new month, so the
-      // year is readable without counting squares.
-      final columnStart = DateTime(
-        start.year,
-        start.month,
-        start.day + week * 7,
-      );
-      if (columnStart.month != lastMonth) {
-        lastMonth = columnStart.month;
-        _paintText(
-          canvas,
-          formatMonthAbbr(columnStart, l10n: l10n),
-          Offset(week * _step, 0),
-        );
-      }
+      layout.monthLabels[week]?.paint(canvas, Offset(week * _step, 0));
     }
   }
 
-  void _paintText(Canvas canvas, String text, Offset at) {
-    TextPainter(
-        text: TextSpan(
-          text: text,
-          style: TextStyle(color: labelColour, fontSize: _labelFontSize),
-        ),
-        textDirection: textDirection,
-      )
-      ..layout()
-      ..paint(canvas, at);
-  }
-
+  /// Only when something drawn has changed.
+  ///
+  /// The palette is compared by its colours: it is a new list on every build,
+  /// so comparing the lists themselves redrew the whole year on any rebuild at
+  /// all, even one that changed nothing here.
   @override
   bool shouldRepaint(_HeatmapPainter old) {
     return old.minutes != minutes ||
         old.selected != selected ||
         old.today != today ||
-        old.palette != palette ||
-        old.l10n != l10n;
+        old.layout != layout ||
+        old.selectionColour != selectionColour ||
+        !listEquals(old.palette, palette);
   }
 }
 

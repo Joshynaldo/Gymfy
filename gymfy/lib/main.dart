@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/router/app_router.dart';
-import 'app/theme/accent_color.dart';
 import 'app/theme/app_theme.dart';
 import 'app/theme/hyper_backdrop.dart';
 import 'features/backup/data/auto_backup.dart';
@@ -40,11 +39,15 @@ class GymfyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // The whole app is themed from the user's chosen theme and accent. Watching
-    // both here means either choice instantly re-themes everything — including
+    // them here means either choice instantly re-themes everything — including
     // the settings screen where they're picked, which is what makes the picker
     // its own live preview.
-    final accent = ref.watch(accentColorProvider);
-    final theme = buildAppTheme(ref.watch(appThemeProvider), accent);
+    //
+    // Watched as one built theme rather than built here: a theme built afresh
+    // on every rebuild of this widget is never equal to the last one, and
+    // MaterialApp animates the whole app to any theme that isn't. See
+    // appThemeDataProvider.
+    final theme = ref.watch(appThemeDataProvider);
     // The chosen language, or null to follow the phone. Watched before the
     // onboarding flag on purpose: both are one read of the same table, the
     // reads run in the order they were asked for, and this way the language
@@ -53,34 +56,41 @@ class GymfyApp extends ConsumerWidget {
     final locale = ref.watch(appLocaleProvider);
     final onboarded = ref.watch(onboardingCompleteProvider);
 
-    // Kept alive from the root, and watched rather than read: nothing reads
-    // this provider's *value*, it exists for the push to the watch, so if no
-    // one listened it would simply never build. At the root because the
+    // Kept alive from the root, and listened to rather than read: nothing
+    // reads this provider's *value*, it exists for the push to the watch, so
+    // if no one listened it would simply never build. At the root because the
     // moment the watch matters most is the moment the phone goes in a pocket
     // and every screen that could have owned this is gone.
     //
+    // Listened, never watched — the same goes for every line below. A listen
+    // keeps a provider alive and running just as a watch does, but a watch
+    // also rebuilds this widget whenever the value changes, and the watch's
+    // payload changes with every set, every rest started or ended, every +30s
+    // and skip. Each of those rebuilt the entire app, for nothing: none of it
+    // is drawn from here.
+    //
     // Free on every other platform — WearBridge.supported short-circuits.
-    ref.watch(wearSyncProvider);
+    ref.listen(wearSyncProvider, (_, _) {});
     // The reverse channel: logging a set, +30s and skip, sent from the wrist
     // or from the buttons on the workout notification.
-    ref.watch(wearCommandsProvider);
+    ref.listen(wearCommandsProvider, (_, _) {});
     // The ongoing workout notification. Here for the same reason as the
     // watch: it matters once the phone is locked and every screen is gone.
-    ref.watch(workoutNotificationSyncProvider);
+    ref.listen(workoutNotificationSyncProvider, (_, _) {});
     // Automatic backups. Here for the same reason: the moments they run on —
     // opening the app, finishing a workout — belong to other screens.
-    ref.watch(autoBackupWatcherProvider);
+    ref.listen(autoBackupWatcherProvider, (_, _) {});
     // Health Connect: workouts out, weigh-ins in. Same reason again. Costs a
     // settings read per trigger while both switches are off, which they are
     // until someone turns one on.
-    ref.watch(healthConnectWatcherProvider);
+    ref.listen(healthConnectWatcherProvider, (_, _) {});
     // A new day, noticed when the app comes back — goals count weeks and
     // deadlines, and nothing in the data changes at midnight to tell them.
-    ref.watch(currentDayWatcherProvider);
+    ref.listen(currentDayWatcherProvider, (_, _) {});
     // The phone's language, for everything above that words things outside
     // the app: on "system default", switching the phone's language re-words
     // the notification and the watch along with the screens.
-    ref.watch(systemLocalesWatcherProvider);
+    ref.listen(systemLocalesWatcherProvider, (_, _) {});
 
     // Onboarding is gated here rather than by a router redirect. A redirect has
     // to answer synchronously, but "has onboarding finished" comes from the

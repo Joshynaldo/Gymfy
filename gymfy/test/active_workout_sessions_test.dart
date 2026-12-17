@@ -1,5 +1,6 @@
 // The active workout's running order: supersets, free workouts, and adding,
-// swapping, reordering and removing exercises mid-session.
+// swapping, reordering and removing exercises mid-session — and what Finish
+// asks before it ends one.
 //
 // The repository side of each edit is in session_order_test.dart; this pins
 // down the screen — what it shows, and which edit each control asks for.
@@ -11,6 +12,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:gymfy/app/theme/accent_color.dart';
 import 'package:gymfy/app/theme/app_theme.dart';
 import 'package:gymfy/features/exercises/data/exercise_repository.dart';
@@ -155,6 +157,17 @@ class _RecordingSessions extends SessionRepository {
   @override
   Future<void> leaveSuperset(int sessionExerciseId) async =>
       supersets.add('leave:$sessionExerciseId');
+
+  /// Sessions finished and discarded, by id.
+  final completed = <int>[];
+  final deleted = <int>[];
+
+  @override
+  Future<void> completeSession(int id, {DateTime? now}) async =>
+      completed.add(id);
+
+  @override
+  Future<void> deleteSession(int id) async => deleted.add(id);
 }
 
 /// Records saves of a swap back to the plan.
@@ -212,7 +225,15 @@ class _SpyTimer extends RestTimer {
     required String exerciseName,
     required int seconds,
   }) async => _restStarts.add(exerciseId);
+
+  /// Counted rather than run: the real one cancels a notification through a
+  /// plugin a widget test does not have.
+  @override
+  void stop() => _restStops++;
 }
+
+/// How many times the rest timer was stopped.
+var _restStops = 0;
 
 void main() {
   late AppDatabase db;
@@ -224,14 +245,18 @@ void main() {
     sessions = _RecordingSessions(db);
     plans = _RecordingPlans(db);
     _restStarts.clear();
+    _restStops = 0;
   });
   tearDown(() => db.close());
 
+  /// [routed] puts the screen in a router, with stand-ins for where Finish
+  /// can lead: the summary, or back to the Workout tab.
   Future<void> pump(
     WidgetTester tester, {
     required List<SessionExerciseEntry> entries,
     List<LoggedSet> sets = const [],
     bool free = false,
+    bool routed = false,
   }) async {
     tester.view.physicalSize = const Size(400, 1000);
     tester.view.devicePixelRatio = 1;
@@ -243,6 +268,27 @@ void main() {
       name: free ? 'Free workout' : 'Push',
       startedAt: DateTime(2026, 9, 30, 18),
     );
+
+    final router = GoRouter(
+      initialLocation: '/workout/session/$_sessionId',
+      routes: [
+        GoRoute(
+          path: '/workout',
+          builder: (context, state) => const Text('Workout tab'),
+        ),
+        GoRoute(
+          path: '/workout/session/:id',
+          builder: (context, state) =>
+              const ActiveWorkoutScreen(sessionId: _sessionId),
+        ),
+        GoRoute(
+          path: '/workout/summary/:id',
+          builder: (context, state) =>
+              Text('Summary ${state.pathParameters['id']}'),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -264,10 +310,15 @@ void main() {
           restForExerciseProvider.overrideWith((ref, id) => 90),
           restTimerAlertsProvider.overrideWith((ref) => Stream.value(false)),
         ],
-        child: MaterialApp(
-          theme: buildAppTheme(AppTheme.hyper, AccentPalette.blue),
-          home: const ActiveWorkoutScreen(sessionId: _sessionId),
-        ),
+        child: routed
+            ? MaterialApp.router(
+                theme: buildAppTheme(AppTheme.hyper, AccentPalette.blue),
+                routerConfig: router,
+              )
+            : MaterialApp(
+                theme: buildAppTheme(AppTheme.hyper, AccentPalette.blue),
+                home: const ActiveWorkoutScreen(sessionId: _sessionId),
+              ),
       ),
     );
     await tester.pumpAndSettle();
@@ -416,6 +467,53 @@ void main() {
       await logSet(tester);
 
       expect(_restStarts, ['fly']);
+    });
+  });
+
+  group('picking out of turn', () {
+    List<SessionExerciseEntry> plan() => [
+      _entry(_bench, 0, planned: _slot(_bench, 0)),
+      _entry(_row, 1, planned: _slot(_row, 1)),
+      _entry(_fly, 2, planned: _slot(_fly, 2)),
+    ];
+
+    testWidgets('finishing the exercise you picked goes back to the plan', (
+      tester,
+    ) async {
+      // The bench was busy, so you went to the rows. Their last set is the
+      // moment to go back to the bench — not "Log set 4" of rows.
+      await pump(
+        tester,
+        entries: plan(),
+        sets: [_set(_row, number: 1), _set(_row, number: 2)],
+      );
+      await tester.tap(find.text('Cable row'));
+      await tester.pumpAndSettle();
+      expect(onCard('Cable row'), findsOneWidget);
+
+      await logSet(tester);
+
+      expect(sessions.logged, ['row']);
+      expect(_restStarts, ['row']);
+      expect(onCard('Bench press'), findsOneWidget);
+    });
+
+    testWidgets('a set more on a finished exercise stays on it', (
+      tester,
+    ) async {
+      // Tapping a done exercise is deliberate: the extra set is the point.
+      await pump(
+        tester,
+        entries: plan(),
+        sets: [for (var n = 1; n <= 3; n++) _set(_row, number: n)],
+      );
+      await tester.tap(find.text('Cable row'));
+      await tester.pumpAndSettle();
+
+      await logSet(tester);
+
+      expect(sessions.logged, ['row']);
+      expect(onCard('Cable row'), findsOneWidget);
     });
   });
 
@@ -752,6 +850,128 @@ void main() {
       );
 
       expect(find.text('Reorder'), findsNothing);
+    });
+  });
+
+  group('finishing', () {
+    /// The dialog's own Finish, not the one in the app bar behind it.
+    Finder dialogFinish() => find.widgetWithText(FilledButton, 'Finish');
+
+    testWidgets('with nothing logged, Finish offers to discard instead', (
+      tester,
+    ) async {
+      // A Start tapped by mistake. Saving it would put an empty workout in
+      // the history; discarding it leaves no trace.
+      await pump(
+        tester,
+        entries: [_entry(_bench, 0, planned: _slot(_bench, 0))],
+        routed: true,
+      );
+
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard this workout?'), findsOneWidget);
+
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+
+      expect(sessions.deleted, [_sessionId]);
+      expect(sessions.completed, isEmpty);
+      expect(_restStops, 1);
+      expect(find.text('Workout tab'), findsOneWidget);
+    });
+
+    testWidgets('keeping an empty workout going leaves it running', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        entries: [_entry(_bench, 0, planned: _slot(_bench, 0))],
+        routed: true,
+      );
+
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Keep going'));
+      await tester.pumpAndSettle();
+
+      expect(sessions.deleted, isEmpty);
+      expect(sessions.completed, isEmpty);
+      expect(onCard('Bench press'), findsOneWidget);
+    });
+
+    testWidgets('with planned sets left, Finish asks first', (tester) async {
+      // The bench is done; the row has not been started. Finish beside the
+      // plate icon is easy to hit, and once a workout is finished there is
+      // no going back into it.
+      await pump(
+        tester,
+        entries: [
+          _entry(_bench, 0, planned: _slot(_bench, 0)),
+          _entry(_row, 1, planned: _slot(_row, 1)),
+        ],
+        sets: [for (var n = 1; n <= 3; n++) _set(_bench, number: n)],
+        routed: true,
+      );
+
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      expect(find.text('Finish workout?'), findsOneWidget);
+      expect(
+        find.text('1 exercise still has planned sets left.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Keep going'));
+      await tester.pumpAndSettle();
+      expect(sessions.completed, isEmpty);
+
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      await tester.tap(dialogFinish());
+      await tester.pumpAndSettle();
+
+      expect(sessions.completed, [_sessionId]);
+      expect(sessions.deleted, isEmpty);
+      expect(find.text('Summary $_sessionId'), findsOneWidget);
+    });
+
+    testWidgets('with every planned set logged, Finish just finishes', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        entries: [_entry(_bench, 0, planned: _slot(_bench, 0))],
+        sets: [for (var n = 1; n <= 3; n++) _set(_bench, number: n)],
+        routed: true,
+      );
+
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Dialog), findsNothing);
+      expect(sessions.completed, [_sessionId]);
+      expect(_restStops, 1);
+      expect(find.text('Summary $_sessionId'), findsOneWidget);
+    });
+
+    testWidgets('a free workout just finishes: nothing in it was planned', (
+      tester,
+    ) async {
+      // Exercises with no plan slot take a 3-set stand-in. That is a
+      // suggestion, not a plan, so "planned sets left" would be untrue.
+      await pump(
+        tester,
+        entries: [_entry(_bench, 0), _entry(_row, 1)],
+        sets: [_set(_bench, number: 1)],
+        routed: true,
+      );
+
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Dialog), findsNothing);
+      expect(sessions.completed, [_sessionId]);
     });
   });
 }

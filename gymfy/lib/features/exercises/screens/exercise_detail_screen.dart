@@ -15,6 +15,7 @@ import '../../calculator/widgets/exercise_rank_badge.dart';
 import '../../workout/widgets/exercise_rest_tile.dart';
 import '../../../shared/utils/exercise_preview.dart';
 import '../data/exercise_repository.dart';
+import '../widgets/custom_exercise_image.dart';
 import '../widgets/exercise_note.dart';
 import '../../../shared/widgets/app_chip.dart';
 import '../../../shared/widgets/glass_app_bar.dart';
@@ -290,10 +291,10 @@ class _GifPreview extends StatelessWidget {
             child: switch (gifPath) {
               null => _Placeholder(accent: accent),
               // A custom exercise's image is a file the user picked, not
-              // something bundled at build time.
-              final path when !isBundledAsset(path) => Image.file(
-                File(path),
-                fit: BoxFit.contain,
+              // something bundled at build time — decoded at screen size,
+              // not at the camera's.
+              final path when !isBundledAsset(path) => CustomExerciseImage(
+                file: File(path),
                 errorBuilder: (_, _, _) => _Placeholder(accent: accent),
               ),
               final path => _AssetGifOrPlaceholder(path: path, accent: accent),
@@ -344,9 +345,9 @@ class _AssetGifOrPlaceholder extends StatelessWidget {
         return Image.asset(
           asset,
           fit: BoxFit.contain,
-          // The bundled animations are small — 128px for the WebP set — and
-          // are drawn into a box several times that. Without this the upscale
-          // is done with nearest-neighbour and the limbs come out visibly
+          // The bundled animations are 360px, and on a dense screen this
+          // box is two or three times that. Without this the upscale is
+          // done with nearest-neighbour and the limbs come out visibly
           // stepped.
           filterQuality: FilterQuality.medium,
         );

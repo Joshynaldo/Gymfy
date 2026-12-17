@@ -1,4 +1,5 @@
-import 'dart:ui' show ImageFilter;
+import 'dart:async';
+import 'dart:ui' show ImageFilter, lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -173,12 +174,131 @@ const restProgressFillKey = Key('restProgressFill');
 /// than stepping — the timer ticks once a second, so without this the bar jumps
 /// in twelve visible steps and reads as something recalculating rather than
 /// time passing.
-class _RestBar extends StatelessWidget {
+///
+/// The slide is drawn only as often as the bar visibly moves, not on every
+/// frame. A rest is most of a workout, and the bar crawls: on a 90-second rest
+/// it changes by about ten physical pixels a second. Animated frame by frame
+/// that was some fifty frames a second, each a fraction of a pixel of change
+/// bought with a full re-composite of the screen — this pane's blur, the
+/// navigation pill's, the app bar's — for the whole rest. Moved a pixel at a
+/// time it is about ten, and the GPU idles in between.
+class _RestBar extends StatefulWidget {
   const _RestBar({required this.progress, required this.accent});
 
   /// 1.0 at the start of the rest, 0.0 when it runs out.
   final double progress;
   final Color accent;
+
+  @override
+  State<_RestBar> createState() => _RestBarState();
+}
+
+class _RestBarState extends State<_RestBar>
+    with SingleTickerProviderStateMixin {
+  /// How long the bar takes to reach each new value. A shade under the tick it
+  /// is following, so each second's travel finishes just before the next
+  /// begins and the bar never stalls.
+  static const _travel = Duration(milliseconds: 900);
+
+  /// The most often a step is drawn: ten a second.
+  static const _fastestStep = Duration(milliseconds: 100);
+
+  /// The largest step, in physical pixels, that still reads as a slide.
+  ///
+  /// A move that would need bigger steps than this at ten a second — a new
+  /// rest filling the bar back up, thirty seconds added, the last seconds of
+  /// a very short rest — glides frame by frame instead. Those are one-offs, not
+  /// the whole rest, so they can afford it.
+  static const _largestStepPixels = 3.0;
+
+  /// What the bar shows. Changed only when the bar should visibly move, and
+  /// listened to only by the bar itself, so a step repaints the bar and
+  /// nothing else on the pane.
+  late final ValueNotifier<double> _shown = ValueNotifier(widget.progress);
+
+  /// Drives the frame-by-frame glide for the big moves.
+  late final AnimationController _glide;
+
+  /// Drives the stepped slide for the small ones.
+  Timer? _stepper;
+  int _step = 0;
+  int _steps = 0;
+
+  double _from = 0;
+  double _to = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _glide = AnimationController(vsync: this)..addListener(_onGlide);
+  }
+
+  @override
+  void didUpdateWidget(_RestBar old) {
+    super.didUpdateWidget(old);
+    if (widget.progress != old.progress) _moveTo(widget.progress);
+  }
+
+  void _moveTo(double target) {
+    _stopMoving();
+    _from = _shown.value;
+    _to = target;
+
+    final travel = motionOf(context, _travel);
+    // Nothing to slide for someone who asked for less motion, or while the
+    // workout is on a tab nobody is looking at — a timer, unlike a ticker,
+    // would keep asking for frames there.
+    if (travel == Duration.zero || !TickerMode.valuesOf(context).enabled) {
+      _shown.value = target;
+      return;
+    }
+
+    // How much the fill's width changes, in physical pixels. The screen's
+    // width stands in for the track's: it is a little wider, so the steps come
+    // out a little finer than needed rather than coarser.
+    final pixels =
+        (target - _from).abs() *
+        MediaQuery.sizeOf(context).width *
+        MediaQuery.devicePixelRatioOf(context);
+    final mostSteps = travel.inMilliseconds ~/ _fastestStep.inMilliseconds;
+    if (pixels > mostSteps * _largestStepPixels) {
+      _glide
+        ..duration = travel
+        ..forward(from: 0);
+      return;
+    }
+
+    // One step per pixel, at most ten a second: a long rest moves less than a
+    // pixel a tenth of a second, and a step that changes nothing on screen
+    // would still cost a frame.
+    _steps = pixels.ceil().clamp(1, mostSteps);
+    _step = 0;
+    _stepper = Timer.periodic(travel ~/ _steps, (_) => _advance());
+  }
+
+  void _advance() {
+    _step++;
+    // Linear, like the glide: this *is* elapsing time, and easing it would
+    // mean the bar moving at a speed the clock is not.
+    _shown.value = lerpDouble(_from, _to, _step / _steps)!;
+    if (_step >= _steps) _stopMoving();
+  }
+
+  void _onGlide() => _shown.value = lerpDouble(_from, _to, _glide.value)!;
+
+  void _stopMoving() {
+    _stepper?.cancel();
+    _stepper = null;
+    _glide.stop();
+  }
+
+  @override
+  void dispose() {
+    _stopMoving();
+    _glide.dispose();
+    _shown.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -194,40 +314,52 @@ class _RestBar extends StatelessWidget {
     // radius has to be small enough to leave a straight run in the middle.
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(3),
-        child: SizedBox(
-          height: 6,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.10),
-            ),
-            child: TweenAnimationBuilder<double>(
-              // `end` only: TweenAnimationBuilder carries the current animated
-              // value forward as the next `begin` itself. Supplying one would
-              // restart each transition from the target it is heading to.
-              tween: Tween(end: progress),
-              // A shade under the tick it is following, so each second's travel
-              // finishes just before the next begins and the bar never stalls.
-              duration: motionOf(context, const Duration(milliseconds: 900)),
-              // Linear: this *is* elapsing time, and easing it would mean the bar
-              // moving at a speed the clock is not.
-              curve: Curves.linear,
-              builder: (context, value, _) => FractionallySizedBox(
-                // `heightFactor: 1` and no wrapping Align — together these are
-                // the whole reason the bar is visible at all.
-                //
-                // It was never visible. An Align hands its child *loose*
-                // constraints, a FractionallySizedBox with no heightFactor passes
-                // that looseness straight down, and a ColoredBox with no child
-                // takes the smallest size it is allowed. Measured before the fix:
-                // 150 x 0 — full width, zero height, painting nothing. Nothing
-                // about the code looks wrong, and the widget it is inside is four
-                // pixels tall, so there was never a gap where a bar should be.
-                alignment: Alignment.centerLeft,
-                widthFactor: value.clamp(0.0, 1.0),
-                heightFactor: 1,
-                child: ColoredBox(key: restProgressFillKey, color: accent),
+      // A box of fixed size around the moving part, and its own layer. The
+      // fill's width changes on every step; without the fixed box that change
+      // resized everything up to the pane and re-laid it out, and without the
+      // layer each step re-recorded the whole screen's drawing to repaint six
+      // pixels of bar. Centred inside it, as the pane's column centred it
+      // before, so the bar looks exactly as it did. (The Center loosens the
+      // height too, which is the trap described below — the six-pixel box
+      // under it pins it again.)
+      child: SizedBox(
+        width: double.infinity,
+        height: 6,
+        child: RepaintBoundary(
+          child: Center(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: SizedBox(
+                height: 6,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.10),
+                  ),
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _shown,
+                    builder: (context, value, _) => FractionallySizedBox(
+                      // `heightFactor: 1` and no wrapping Align — together
+                      // these are the whole reason the bar is visible at all.
+                      //
+                      // It was never visible. An Align hands its child
+                      // *loose* constraints, a FractionallySizedBox with no
+                      // heightFactor passes that looseness straight down, and
+                      // a ColoredBox with no child takes the smallest size it
+                      // is allowed. Measured before the fix: 150 x 0 — full
+                      // width, zero height, painting nothing. Nothing about
+                      // the code looks wrong, and the widget it is inside is
+                      // four pixels tall, so there was never a gap where a
+                      // bar should be.
+                      alignment: Alignment.centerLeft,
+                      widthFactor: value.clamp(0.0, 1.0),
+                      heightFactor: 1,
+                      child: ColoredBox(
+                        key: restProgressFillKey,
+                        color: widget.accent,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

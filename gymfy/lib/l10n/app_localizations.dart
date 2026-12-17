@@ -626,6 +626,18 @@ abstract class AppLocalizations {
   /// **'Tells you when a rest between sets is over.'**
   String get notificationRestOverChannelDescription;
 
+  /// No description provided for @notificationRestOverNoVibrationChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Rest timer (no vibration)'**
+  String get notificationRestOverNoVibrationChannel;
+
+  /// No description provided for @notificationRestOverNoVibrationChannelDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Tells you when a rest between sets is over, without vibrating. Used while Vibrate is off in Gymfy\'s settings.'**
+  String get notificationRestOverNoVibrationChannelDescription;
+
   /// No description provided for @settingsTitle.
   ///
   /// In en, this message translates to:
@@ -1572,6 +1584,12 @@ abstract class AppLocalizations {
   /// **'Start workout'**
   String get workoutStartWorkout;
 
+  /// The day builder's start button while a workout is already running. workout is that workout's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume {workout}'**
+  String workoutResumeWorkout(String workout);
+
   /// No description provided for @workoutAddExercises.
   ///
   /// In en, this message translates to:
@@ -1746,6 +1764,42 @@ abstract class AppLocalizations {
   /// **'Finish'**
   String get workoutFinish;
 
+  /// No description provided for @workoutKeepGoing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep going'**
+  String get workoutKeepGoing;
+
+  /// No description provided for @workoutDiscardEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard this workout?'**
+  String get workoutDiscardEmptyTitle;
+
+  /// No description provided for @workoutDiscardEmptyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has been logged yet, so there is nothing to save.'**
+  String get workoutDiscardEmptyMessage;
+
+  /// No description provided for @workoutDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get workoutDiscard;
+
+  /// No description provided for @workoutFinishEarlyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish workout?'**
+  String get workoutFinishEarlyTitle;
+
+  /// Asked when Finish is tapped before every planned set is logged. count is how many exercises are short.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 exercise still has planned sets left.} other{{count} exercises still have planned sets left.}}'**
+  String workoutFinishEarlyMessage(int count);
+
   /// No description provided for @workoutAddExercise.
   ///
   /// In en, this message translates to:
@@ -1757,6 +1811,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'UP NEXT'**
   String get workoutUpNext;
+
+  /// Heading over the exercises already finished in a running workout, below Up next.
+  ///
+  /// In en, this message translates to:
+  /// **'DONE'**
+  String get workoutDoneCaps;
+
+  /// Shown at the foot of a running workout once every exercise has all its planned sets.
+  ///
+  /// In en, this message translates to:
+  /// **'All planned sets done'**
+  String get workoutAllPlannedDone;
 
   /// No description provided for @workoutReorder.
   ///
@@ -3006,13 +3072,13 @@ abstract class AppLocalizations {
   /// No description provided for @programsFullBody5x5Summary.
   ///
   /// In en, this message translates to:
-  /// **'Two alternating barbell workouts, five sets of five'**
+  /// **'Two barbell workouts, five sets of five'**
   String get programsFullBody5x5Summary;
 
   /// No description provided for @programsFullBody5x5Description.
   ///
   /// In en, this message translates to:
-  /// **'A classic linear-progression programme for building a strength base on the big barbell lifts. Alternate workout A and workout B three days a week and add a small amount of weight each time you complete every rep. Simple, fast, and it works for months before it stops.'**
+  /// **'A classic linear-progression programme for building a strength base on the big barbell lifts. Workout A is scheduled for Monday and Friday and Workout B for Wednesday. To alternate them properly, every second week start Workout B on Monday and Friday and Workout A on Wednesday from the Workout tab. Add a small amount of weight each time you complete every rep. Simple, fast, and it works for months before it stops.'**
   String get programsFullBody5x5Description;
 
   /// No description provided for @programsUpperLowerSummary.
@@ -4747,6 +4813,12 @@ abstract class AppLocalizations {
   /// **'Top-set weight'**
   String get progressExerciseTopSetWeight;
 
+  /// Chart title for a bodyweight exercise, which is charted in reps rather than weight.
+  ///
+  /// In en, this message translates to:
+  /// **'Most reps in a set'**
+  String get progressExerciseMostReps;
+
   /// No description provided for @progressExerciseLongestHoldCaption.
   ///
   /// In en, this message translates to:
@@ -4758,6 +4830,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The heaviest set you did each session.'**
   String get progressExerciseTopSetCaption;
+
+  /// No description provided for @progressExerciseMostRepsCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'Your best set each session, at bodyweight.'**
+  String get progressExerciseMostRepsCaption;
 
   /// No description provided for @progressExerciseTrendHint.
   ///
@@ -4812,6 +4890,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Heaviest'**
   String get progressRecordHeaviest;
+
+  /// Record tile for a bodyweight exercise, in place of the heaviest weight. Kept short: it shares a row with a second tile.
+  ///
+  /// In en, this message translates to:
+  /// **'Most reps'**
+  String get progressRecordMostReps;
 
   /// No description provided for @progressRecordMostTime.
   ///

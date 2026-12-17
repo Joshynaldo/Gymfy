@@ -3,6 +3,9 @@
 
 // Material exports an animation curve also named `Split`; hide it so `Split`
 // here unambiguously means the Drift row class.
+import 'dart:async';
+
+import 'package:clock/clock.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart' hide Split;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gymfy/features/home/widgets/today_card.dart';
 import 'package:gymfy/features/workout/data/session_repository.dart';
 import 'package:gymfy/features/workout/data/workout_repository.dart';
+import 'package:gymfy/shared/data/current_day.dart';
 import 'package:gymfy/shared/database/app_database.dart';
 
 import 'support/default_accent.dart';
@@ -250,5 +254,128 @@ void main() {
     await pump(tester, today: monday);
 
     expect(find.text('Resume Free workout'), findsOneWidget);
+  });
+
+  testWidgets('moves on to the new day when the app comes back on one', (
+    tester,
+  ) async {
+    // Home stays built in the background. Read off the clock, the card went
+    // on offering Monday's workout on Tuesday morning — and starting it began
+    // Monday's day.
+    final splitId = await repo.createSplit('PPL');
+    final push = await repo.createDay(splitId, 'Push');
+    final pull = await repo.createDay(splitId, 'Pull');
+    await repo.assignWeekday(dayId: push, weekday: 1);
+    await repo.assignWeekday(dayId: pull, weekday: 2);
+    // Monday evening, when the app was last opened.
+    withClock(
+      Clock.fixed(monday.add(const Duration(hours: 20))),
+      () => container.read(currentDayProvider),
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: Scaffold(body: TodayCard())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Push'), findsOneWidget);
+
+    // Back in the foreground on Tuesday morning.
+    withClock(
+      Clock.fixed(tuesday.add(const Duration(hours: 7))),
+      () => container.read(currentDayProvider.notifier).check(),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('TUESDAY'), findsOneWidget);
+    expect(find.text('Pull'), findsOneWidget);
+    expect(find.text('Push'), findsNothing);
+  });
+
+  group('while the day is still loading', () {
+    // On a cold start the day and then its exercises arrive one after the
+    // other, a frame or more apart. Drawn before the second answered, the
+    // card said "No exercises yet" with an "Add exercises" button, then grew
+    // into the real list: a flash of the wrong card and two resizes, every
+    // time the app opened.
+
+    testWidgets("waits for the day's exercises rather than calling it empty", (
+      tester,
+    ) async {
+      final splitId = await repo.createSplit('PPL');
+      final push = await repo.createDay(splitId, 'Push');
+      await repo.assignWeekday(dayId: push, weekday: 1);
+      final exercises = StreamController<List<PlannedExercise>>();
+      addTearDown(exercises.close);
+      final scoped = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          defaultAccentOverride,
+          dayExercisesProvider(push).overrideWith((ref) => exercises.stream),
+        ],
+      );
+      addTearDown(scoped.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: scoped,
+          child: MaterialApp(
+            home: Scaffold(body: TodayCard(today: monday)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('No exercises yet'), findsNothing);
+      expect(find.text('Add exercises'), findsNothing);
+      expect(find.text('Start workout'), findsNothing);
+
+      // Once it answers — here, that the day really is empty — the card
+      // appears, once.
+      exercises.add(const []);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Push'), findsOneWidget);
+      expect(find.textContaining('No exercises yet'), findsOneWidget);
+    });
+
+    testWidgets('waits for the active split rather than saying there is none', (
+      tester,
+    ) async {
+      final splitId = await repo.createSplit('PPL');
+      final push = await repo.createDay(splitId, 'Push');
+      await repo.assignWeekday(dayId: push, weekday: 1);
+      final split = StreamController<Split?>();
+      addTearDown(split.close);
+      final scoped = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          defaultAccentOverride,
+          activeSplitProvider.overrideWith((ref) => split.stream),
+        ],
+      );
+      addTearDown(scoped.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: scoped,
+          child: MaterialApp(
+            home: Scaffold(body: TodayCard(today: monday)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('No active split'), findsNothing);
+      expect(find.text('Choose a split'), findsNothing);
+
+      // A plain query, not a stream — see 'rep ranges are shown as ranges'.
+      split.add((await db.select(db.splits).get()).single);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Push'), findsOneWidget);
+    });
   });
 }

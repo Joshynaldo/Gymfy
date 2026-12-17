@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/accent_color.dart';
+import '../../app/theme/app_theme.dart';
 import '../../app/theme/motion.dart';
 import 'pressable.dart';
 
@@ -76,7 +77,10 @@ class AppButton extends ConsumerWidget {
     final radius = BorderRadius.circular(primary ? 18 : 16);
     final enabled = onPressed != null;
 
-    final ink = primary ? Colors.white : theme.colorScheme.onSurface;
+    // Black or white by the accent's brightness, not always white: white on
+    // the Gruvbox yellow or the teal accent is a label nobody can read, on the
+    // one button the screen exists for.
+    final ink = primary ? onAccent(accent) : theme.colorScheme.onSurface;
 
     return Pressable(
       borderRadius: radius,

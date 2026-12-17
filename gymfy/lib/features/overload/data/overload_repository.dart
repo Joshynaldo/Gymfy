@@ -214,6 +214,10 @@ OverloadRepository overloadRepository(Ref ref) {
 /// into no increase at all, and the app would look like it had forgotten.
 ///
 /// A deload rounds the other way, since the point there is to go lighter.
+///
+/// [bar] is the exercise's own bar (see `barForExercise`), not the gym's: an
+/// EZ-bar curl on a 10 kg bar worked out on a 20 kg one would turn "the same
+/// 15 kg again" into 22.5.
 double loadableSuggestion({
   required OverloadSuggestion suggestion,
   required bool plateLoaded,
@@ -226,7 +230,7 @@ double loadableSuggestion({
   if (!plateLoaded) {
     // Dumbbells and machines move in their own steps; the unit's increment is
     // the closest honest approximation.
-    return roundToLoadable(suggestion.weight, unit);
+    return _onUnitStep(suggestion, unit);
   }
 
   // Plates are physical objects labelled in the display unit, so the search
@@ -237,6 +241,25 @@ double loadableSuggestion({
   final lighter =
       suggestion.reason == OverloadReason.deload ||
       suggestion.reason == OverloadReason.blockDeload;
+
+  // Under the empty bar there is nothing to put on it, and the only loadable
+  // answer is the bar itself — heavier than the weight asked for. A weight
+  // that was lifted under the bar was lifted some other way, so it is rounded
+  // like a dumbbell rather than topped up: "the same again" must never come
+  // out heavier. But a deload from a weight that *was* on the bar — 90% of
+  // an empty 20 kg bar is 18 kg — stays on the bar, as the %1RM deload path
+  // has it: 18 kg is a weight the bar cannot make.
+  if (load.belowBar) {
+    final before = switch (suggestion.reason) {
+      OverloadReason.deload => suggestion.weight / 0.9,
+      OverloadReason.blockDeload =>
+        suggestion.weight * 100 / (suggestion.deloadPercent ?? 100),
+      _ => null,
+    };
+    final wasOnTheBar = before != null && weightIn(before, unit) >= bar - 0.01;
+    if (!wasOnTheBar) return _onUnitStep(suggestion, unit);
+  }
+
   if (lighter || load.isExact) {
     return weightToKilograms(load.achieved, unit);
   }
@@ -250,6 +273,29 @@ double loadableSuggestion({
     plates: plates,
   );
   return weightToKilograms(up.achieved, unit);
+}
+
+/// [suggestion]'s weight on the unit's own step, rounded the way its reason
+/// asks, as [loadableSuggestion] promises.
+///
+/// An increase rounds up. Rounded to the nearest step instead, the 0.2 kg
+/// that 2.5 % adds to an 8 kg dumbbell lands on 8 kg again, and "going up to
+/// 8 kg" would repeat every week for good. A deload rounds down. Anything
+/// else is a weight already lifted, kept as the set list shows it (see
+/// [displayWeightIn]), so "the same as last time" really is: a 17.5 lb
+/// dumbbell is not rounded to 18.
+///
+/// Rounded in the display unit, like the plates, and the small allowance
+/// either side absorbs the dust a pound weight picks up in kilograms.
+double _onUnitStep(OverloadSuggestion suggestion, WeightUnit unit) {
+  final steps = weightIn(suggestion.weight, unit) / unit.increment;
+  final shown = switch (suggestion.reason) {
+    OverloadReason.earned => (steps - 1e-6).ceil() * unit.increment,
+    OverloadReason.deload ||
+    OverloadReason.blockDeload => (steps + 1e-6).floor() * unit.increment,
+    _ => displayWeightIn(suggestion.weight, unit),
+  };
+  return weightToKilograms(shown, unit);
 }
 
 /// The weight for a planned percentage of 1RM, rounded to the nearest weight
@@ -394,14 +440,29 @@ final overloadSuggestionProvider =
       }
       if (raw == null || raw.reason == OverloadReason.firstTime) return null;
 
-      return OverloadSuggestion(
-        weight: loadableSuggestion(
-          suggestion: raw,
-          plateLoaded: exercise.isPlateLoaded,
-          unit: ref.watch(weightUnitProvider),
-          plates: ref.watch(availablePlatesProvider),
-          bar: ref.watch(barWeightProvider),
+      final unit = ref.watch(weightUnitProvider);
+      final weight = loadableSuggestion(
+        suggestion: raw,
+        plateLoaded: exercise.isPlateLoaded,
+        unit: unit,
+        plates: ref.watch(availablePlatesProvider),
+        // The exercise's own bar, as the plate stacker, the warm-ups and the
+        // %1RM path above all use.
+        bar: barForExercise(
+          exercise.barWeightKg,
+          ref.watch(barWeightProvider),
+          unit,
         ),
+      );
+      // Nothing on the bar, as for a push-up or a plank held at bodyweight,
+      // stays a 0 kg suggestion here: the ongoing notification and the watch
+      // read it as "the first set is known" and offer it on one tap. It is the
+      // card that keeps quiet about it ("Same 0 kg as last time" is not
+      // advice) — see _SuggestionLine. An increase earned at bodyweight is
+      // still offered: that is how a bodyweight lift progresses (see
+      // resolveIncrementKg).
+      return OverloadSuggestion(
+        weight: weight,
         reason: raw.reason,
         deloadPercent: raw.deloadPercent,
       );

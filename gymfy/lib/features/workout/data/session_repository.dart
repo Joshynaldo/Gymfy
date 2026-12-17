@@ -2,9 +2,11 @@ import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../shared/data/current_day.dart';
 import '../../../shared/database/app_database.dart';
 import '../../../shared/models/set_type.dart';
 import '../../../shared/utils/dates.dart';
+import '../../../shared/utils/session_length.dart';
 import 'supersets.dart';
 
 export '../../../shared/models/set_type.dart';
@@ -117,6 +119,11 @@ class SessionRepository {
   /// The day's planned exercises are copied into the session's running order
   /// in the same transaction, so the session owns its list from the first
   /// moment and later edits to the plan don't reshuffle a workout under way.
+  ///
+  /// A lift the day plans twice is copied once, at its first place — a
+  /// running order holds each exercise once (see the note under "Running
+  /// order"). Plans made before the day builder refused duplicates, and plan
+  /// files from anywhere, can still have one.
   Future<int> startSession({required int dayId, required String name}) {
     return _db.transaction(() async {
       final sessionId = await _db
@@ -136,9 +143,17 @@ class SessionRepository {
                   (t) => OrderingTerm(expression: t.id),
                 ]))
               .get();
+      // Both copies would share one list of sets — they are keyed by
+      // exercise — so the second would come back as unfinished work, or as
+      // the card once everything else was done, with no way to remove it.
+      final seen = <String>{};
+      final unique = [
+        for (final entry in planned)
+          if (seen.add(entry.exerciseId)) entry,
+      ];
       await _db.batch((batch) {
         batch.insertAll(_db.sessionExercises, [
-          for (final (index, entry) in planned.indexed)
+          for (final (index, entry) in unique.indexed)
             SessionExercisesCompanion.insert(
               sessionId: sessionId,
               exerciseId: entry.exerciseId,
@@ -148,6 +163,8 @@ class SessionRepository {
             ),
         ]);
       });
+      // A superset that lost its duplicate may be down to one member.
+      if (unique.length != planned.length) await _tidySupersets(sessionId);
       return sessionId;
     });
   }
@@ -243,6 +260,8 @@ class SessionRepository {
   /// running order just before the replacement, as an entry of its own with no
   /// plan slot. Those sets happened; swapping the exercise away should not
   /// make them vanish from the screen while they still sit in the session.
+  /// In a superset it goes in front of the whole group, so the replacement
+  /// stays paired: the cable being taken is no reason to stop alternating.
   Future<bool> swapExercise({
     required int sessionExerciseId,
     required String exerciseId,
@@ -280,12 +299,18 @@ class SessionRepository {
                 exerciseId: row.exerciseId,
               ),
             );
+        // In front of the block the swapped row is part of — just the row,
+        // for an exercise standing alone. Slotted between two partners, the
+        // kept entry would split their superset.
+        final block = supersetBlocks(
+          order,
+          (r) => r.supersetGroup,
+        ).firstWhere((b) => b.any((r) => r.id == row.id));
         final ids = [for (final r in order) r.id];
-        ids.insert(ids.indexOf(row.id), keptId);
+        ids.insert(ids.indexOf(block.first.id), keptId);
         await _writeOrder(ids);
-        // The kept entry stands alone, so slotting it in front of the
-        // replacement can split a superset. Renumber so the halves don't
-        // rejoin later by accident.
+        // Belt and braces: the numbers are rewritten after every edit, so a
+        // leftover can never quietly rejoin a group later.
         await _tidySupersets(row.sessionId);
       }
       return true;
@@ -568,10 +593,33 @@ class SessionRepository {
     });
   }
 
-  /// Marks a session finished by stamping `completedAt` with the current time.
-  Future<void> completeSession(int id) {
-    return (_db.update(_db.workoutSessions)..where((t) => t.id.equals(id)))
-        .write(WorkoutSessionsCompanion(completedAt: Value(DateTime.now())));
+  /// Marks a session finished by stamping `completedAt` with the current time
+  /// ([now] stands in for the clock in tests).
+  ///
+  /// Unless that is not a believable end. A workout left open overnight and
+  /// finished the next morning would otherwise be dated the next day — moving
+  /// its streak day — and claim twenty hours of training on the summary, the
+  /// year grid and Health Connect. Past [maxWorkoutDuration] the end is
+  /// stamped equal to the start instead: the app's way of saying "length not
+  /// recorded" (see [sessionLength]), which keeps the workout on the day it
+  /// was trained and every screen quiet about how long it took. Logged sets
+  /// carry no time of their own, so there is nothing to recover the real end
+  /// from.
+  Future<void> completeSession(int id, {DateTime? now}) async {
+    final session = await (_db.select(
+      _db.workoutSessions,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (session == null) return;
+    final end = now ?? DateTime.now();
+    await (_db.update(
+      _db.workoutSessions,
+    )..where((t) => t.id.equals(id))).write(
+      WorkoutSessionsCompanion(
+        completedAt: Value(
+          plausibleEnd(session.startedAt, end) ?? session.startedAt,
+        ),
+      ),
+    );
   }
 
   /// Streams the most recently finished session, or null if there isn't one.
@@ -590,15 +638,39 @@ class SessionRepository {
     return query.watch().map((rows) => rows.isEmpty ? null : rows.first);
   }
 
+  /// Finished sessions with at least one logged set — the ones that count as a
+  /// day of training.
+  ///
+  /// Finishing is not enough on its own. A workout started by mistake and
+  /// finished with nothing logged is not training, by the same rule the goals
+  /// and the recap already use, and counting it would let one tap on Start and
+  /// one on Finish keep a streak alive.
+  ///
+  /// `IN (SELECT …)` rather than a correlated `EXISTS`: logged_sets has no
+  /// index on its session, so `EXISTS` would scan the sets again for every
+  /// session, while SQLite runs this subquery once into a temporary index.
+  /// The streak is on Home and re-reads whenever a set is logged, so the
+  /// difference shows on an older phone with a few years of history.
+  SimpleSelectStatement<$WorkoutSessionsTable, WorkoutSession>
+  _trainedSessions() {
+    return _db.select(_db.workoutSessions)..where(
+      (t) =>
+          t.completedAt.isNotNull() &
+          t.id.isInQuery(
+            _db.selectOnly(_db.loggedSets)
+              ..addColumns([_db.loggedSets.sessionId]),
+          ),
+    );
+  }
+
   /// Streams how many days in a row you've trained.
   ///
   /// Counts *days*, not sessions: two workouts in one day is one day of the
-  /// streak. Only completed sessions count — starting a workout and walking out
-  /// isn't training, and letting it count would make the number easy to game
-  /// and therefore worth nothing.
+  /// streak. Only completed sessions with a logged set count — starting a
+  /// workout and walking out isn't training, and letting it count would make
+  /// the number easy to game and therefore worth nothing.
   Stream<int> watchWorkoutStreak({DateTime? today}) {
-    final query = _db.select(_db.workoutSessions)
-      ..where((t) => t.completedAt.isNotNull());
+    final query = _trainedSessions();
 
     return query.watch().map((sessions) {
       final days = {
@@ -615,8 +687,7 @@ class SessionRepository {
   /// running a second identical query to ask the second question would double
   /// the work for nothing.
   Stream<({int current, int best})> watchStreaks({DateTime? today}) {
-    final query = _db.select(_db.workoutSessions)
-      ..where((t) => t.completedAt.isNotNull());
+    final query = _trainedSessions();
 
     return query.watch().map((sessions) {
       final days = {
@@ -677,7 +748,8 @@ class SessionRepository {
   }
 
   /// Deletes a session (and its logged sets, via cascade). Used to discard a
-  /// session the user abandons.
+  /// session the user abandons — Finish on a workout with nothing logged
+  /// offers this rather than saving an empty one.
   Future<void> deleteSession(int id) {
     return (_db.delete(
       _db.workoutSessions,
@@ -707,11 +779,16 @@ final lastCompletedSessionProvider = StreamProvider<WorkoutSession?>((ref) {
 /// Days trained in a row, ending today (or yesterday if today is still ahead
 /// of you).
 final workoutStreakProvider = StreamProvider<int>((ref) {
+  // Nothing in the database changes at midnight, so without the day this
+  // kept the streak of the day the app was opened on — Home said "3 days"
+  // after an overnight resume while its Today card had moved on.
+  ref.watch(currentDayProvider);
   return ref.watch(sessionRepositoryProvider).watchWorkoutStreak();
 });
 
 /// The current streak and the best one ever, for the streak card.
 final workoutStreaksProvider = StreamProvider<({int current, int best})>((ref) {
+  ref.watch(currentDayProvider); // See workoutStreakProvider.
   return ref.watch(sessionRepositoryProvider).watchStreaks();
 });
 

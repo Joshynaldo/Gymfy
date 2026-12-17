@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../shared/widgets/app_chip.dart';
+import '../../../shared/widgets/app_segmented.dart';
 import '../../../shared/utils/units.dart';
 import '../data/overload_math.dart';
 import '../data/overload_preference.dart';
@@ -45,19 +46,13 @@ class OverloadSettingsPanel extends ConsumerWidget {
           const SizedBox(height: 12),
           Text(l10n.overloadHowMuchTitle, style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
-          SegmentedButton<OverloadMode>(
-            showSelectedIcon: false,
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          AppSegmented<OverloadMode>(
             segments: [
               for (final mode in OverloadMode.values)
-                ButtonSegment(
-                  value: mode,
-                  label: Text(mode.localizedLabel(l10n)),
-                ),
+                (value: mode, label: mode.localizedLabel(l10n), leading: null),
             ],
-            selected: {config.mode},
-            onSelectionChanged: (selection) =>
-                update(config.copyWith(mode: selection.first)),
+            selected: config.mode,
+            onChanged: (mode) => update(config.copyWith(mode: mode)),
           ),
           const SizedBox(height: 8),
           _ModeDetail(config: config, unit: unit, onChanged: update),

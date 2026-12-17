@@ -12,7 +12,6 @@ import '../../workout/data/next_set.dart';
 import '../../workout/data/rest_timer_controller.dart';
 import '../../workout/data/rest_timer_repository.dart';
 import '../../workout/data/session_repository.dart';
-import '../../workout/data/supersets.dart';
 import 'wear_bridge.dart';
 
 part 'wear_sync.g.dart';
@@ -73,7 +72,9 @@ WearWorkout wearWorkoutFrom({
     // Rounded in that unit and never converted back: the watch prints the
     // number as it arrives, and a pound value taken to kilograms and back
     // arrived as "149.99999999999997 lbs".
-    nextWeight: next == null ? 0.0 : loadableWeightIn(next.weightKg, unit),
+    // Shown as the phone shows it (displayWeightIn): a 47.5 lb set must not
+    // reach the wrist as 48 and be logged as a weight nobody lifted.
+    nextWeight: next == null ? 0.0 : displayWeightIn(next.weightKg, unit),
     nextReps: next == null ? 0 : (next.seconds ?? next.reps),
     nextTimed: next?.seconds != null,
     weightUnit: next == null ? '' : unit.name,
@@ -433,7 +434,11 @@ class WearCommands extends _$WearCommands {
     // Including supersets: mid-superset a set logged on the phone starts no
     // rest and moves the card to the next exercise of the group, so a set
     // from the wrist or the shade does both too — and the next set the
-    // notification and the watch offer is then the partner's. Read from the
+    // notification and the watch offer is then the partner's. The same goes
+    // for the set that finishes an exercise picked out of turn: the phone
+    // hands the card back to the plan, so the shade and the wrist move on
+    // with it instead of offering a set more than planned. One shared rule,
+    // [afterWorkingSet], so the three cannot drift apart. Read from the
     // repository rather than a provider, which nothing may be listening to
     // while the phone is in a pocket.
     final order = await repository.watchSessionExercises(session.id).first;
@@ -444,19 +449,19 @@ class WearCommands extends _$WearCommands {
         if (set.isWarmup) continue;
         workingDone[set.exerciseId] = (workingDone[set.exerciseId] ?? 0) + 1;
       }
-      final step = supersetStepAfter(
-        order,
+      final picked = ref.read(pickedExerciseProvider(session.id));
+      final after = afterWorkingSet(
         entry,
-        (e) => e.supersetGroup,
-        hasSetsLeft: (e) =>
-            (workingDone[e.exercise.id] ?? 0) < e.targets.defaultSets,
+        order: order,
+        workingDone: workingDone,
+        picked: picked,
       );
-      if (step != null) {
+      if (after.picked != picked) {
         ref
             .read(pickedExerciseProvider(session.id).notifier)
-            .pick(step.next?.exercise.id);
-        if (!step.rests) return;
+            .pick(after.picked);
       }
+      if (!after.rests) return;
     }
 
     // The name from the running order when the exercise is in it, and from

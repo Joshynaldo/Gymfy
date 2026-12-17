@@ -84,10 +84,11 @@ void main() {
       return container.read(provider.future);
     }
 
-    /// Reads the effective rest for an exercise once both streams have emitted.
+    /// Reads the effective rest for an exercise once its streams have emitted.
     Future<int> effectiveRest(String exerciseId) async {
       await firstValue(defaultRestProvider);
       await firstValue(exerciseRestOverrideProvider(exerciseId));
+      await firstValue(restOverridesProvider);
       return container.read(restForExerciseProvider(exerciseId));
     }
 
@@ -373,6 +374,222 @@ void main() {
       expect(notifications.calls, ['cancel']);
     });
   });
+
+  // Everything above waits for its settings to load before it looks. The app
+  // never did: on a cold start the first thing to read a setting was the set
+  // being logged, and a synchronous read of a stream nobody listens to answers
+  // before its row arrives. Here nothing is pre-loaded except by the timer
+  // itself, which the app keeps alive from its root.
+  group('after a cold start', () {
+    late AppDatabase db;
+    late _RecordingNotifications notifications;
+
+    setUp(() async {
+      db = AppDatabase.forTesting(NativeDatabase.memory());
+      notifications = _RecordingNotifications();
+      // Rest overrides have a foreign key onto exercises.
+      await ExerciseRepository(db).seed();
+    });
+
+    tearDown(() => db.close());
+
+    /// A fresh app on [db]: the timer is listened to, as the root's watch
+    /// sync and workout notification do, and nothing else is.
+    Future<ProviderContainer> launch() async {
+      final container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          notificationServiceProvider.overrideWithValue(notifications),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(restTimerProvider, (_, _) {});
+      await pumpEventQueue();
+      return container;
+    }
+
+    test('the phone counts the rest the settings ask for', () async {
+      await SettingsRepository(db).write(defaultRestSecondsSetting, '120');
+      await RestTimerRepository(db).setForExercise('barbell_bench_press', 180);
+      final container = await launch();
+
+      // The same read the workout screen does as a set is saved. It used to
+      // answer 90 for both, until the settings screen had been opened.
+      expect(
+        container.read(restForExerciseProvider('barbell_back_squat')),
+        120,
+      );
+      expect(
+        container.read(restForExerciseProvider('barbell_bench_press')),
+        180,
+      );
+    });
+
+    test('and keeps up when they change after launch', () async {
+      final container = await launch();
+      expect(
+        container.read(restForExerciseProvider('barbell_back_squat')),
+        defaultRestSeconds,
+      );
+
+      await SettingsRepository(db).write(defaultRestSecondsSetting, '150');
+      await RestTimerRepository(db).setForExercise('barbell_back_squat', 45);
+      await pumpEventQueue();
+
+      // Nothing listened to the length in between, as nothing on the workout
+      // screen does; it must not be stuck on the answer it gave first.
+      expect(container.read(restForExerciseProvider('barbell_back_squat')), 45);
+      expect(
+        container.read(restForExerciseProvider('barbell_bench_press')),
+        150,
+      );
+    });
+
+    test('rest alerts switched off stay off', () async {
+      await SettingsRepository(db).write(restTimerAlertsSetting, 'false');
+      final container = await launch();
+
+      await container
+          .read(restTimerProvider.notifier)
+          .start(
+            exerciseId: 'barbell_bench_press',
+            exerciseName: 'Barbell Bench Press',
+            seconds: 90,
+          );
+
+      // Used to post the countdown and arm the alarm anyway.
+      expect(notifications.calls, ['cancel']);
+    });
+
+    test('vibrate switched off stays off', () async {
+      await SettingsRepository(db).write(restTimerVibrateSetting, 'false');
+      final container = await launch();
+
+      await container
+          .read(restTimerProvider.notifier)
+          .start(
+            exerciseId: 'barbell_bench_press',
+            exerciseName: 'Barbell Bench Press',
+            seconds: 90,
+          );
+
+      expect(notifications.calls, ['cancel', 'show:90', 'schedule:90']);
+      expect(notifications.vibrations, [false]);
+    });
+  });
+
+  // Android kills a backgrounded app when it wants the memory, and the shade
+  // countdown and the "rest over" alarm carry on without it. Each test here is
+  // two launches of the app on one database: the first is killed mid-rest —
+  // disposed without stop(), which is all a kill looks like from in here.
+  group('a rest the app was killed in the middle of', () {
+    late AppDatabase db;
+
+    setUp(() => db = AppDatabase.forTesting(NativeDatabase.memory()));
+    tearDown(() => db.close());
+
+    Future<(ProviderContainer, _RecordingNotifications)> launch() async {
+      final notifications = _RecordingNotifications();
+      final container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          notificationServiceProvider.overrideWithValue(notifications),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(restTimerProvider, (_, _) {});
+      await pumpEventQueue();
+      return (container, notifications);
+    }
+
+    test('is back on screen when the app is opened again', () async {
+      final (first, _) = await launch();
+      await first
+          .read(restTimerProvider.notifier)
+          .start(
+            exerciseId: 'barbell_bench_press',
+            exerciseName: 'Barbell Bench Press',
+            seconds: 90,
+          );
+      first.dispose();
+
+      final (second, notifications) = await launch();
+
+      final rest = second.read(restTimerProvider);
+      expect(rest?.exerciseId, 'barbell_bench_press');
+      expect(rest?.exerciseName, 'Barbell Bench Press');
+      expect(rest?.totalSeconds, 90);
+      expect(rest?.remainingSeconds, inInclusiveRange(85, 90));
+      // Quietly: the countdown and the alarm the first launch posted are still
+      // there, so posting them again would only double them up.
+      expect(notifications.calls, isEmpty);
+    });
+
+    test('with any time added still added', () async {
+      final (first, _) = await launch();
+      final timer = first.read(restTimerProvider.notifier);
+      await timer.start(
+        exerciseId: 'barbell_bench_press',
+        exerciseName: 'Barbell Bench Press',
+        seconds: 90,
+      );
+      timer.adjust(30);
+      await pumpEventQueue();
+      first.dispose();
+
+      final (second, _) = await launch();
+
+      expect(second.read(restTimerProvider)?.totalSeconds, 120);
+      expect(
+        second.read(restTimerProvider)?.remainingSeconds,
+        inInclusiveRange(115, 120),
+      );
+    });
+
+    test('is not brought back once it was stopped', () async {
+      final (first, _) = await launch();
+      final timer = first.read(restTimerProvider.notifier);
+      await timer.start(
+        exerciseId: 'barbell_bench_press',
+        exerciseName: 'Barbell Bench Press',
+        seconds: 90,
+      );
+      timer.stop();
+      await pumpEventQueue();
+      first.dispose();
+
+      final (second, _) = await launch();
+
+      expect(second.read(restTimerProvider), isNull);
+    });
+
+    test('is dropped if it ran out while the app was gone', () async {
+      final settings = SettingsRepository(db);
+      await settings.write(
+        runningRestSetting,
+        '{"exerciseId":"barbell_bench_press",'
+        '"exerciseName":"Barbell Bench Press","totalSeconds":90,'
+        '"deadlineMs":'
+        '${DateTime.now().subtract(const Duration(minutes: 5)).millisecondsSinceEpoch}}',
+      );
+
+      final (container, _) = await launch();
+
+      expect(container.read(restTimerProvider), isNull);
+      // And forgotten, rather than looked at again on every launch.
+      expect(await settings.readRaw(runningRestSetting), isNull);
+    });
+
+    test('something unreadable is dropped, not trusted', () async {
+      final settings = SettingsRepository(db);
+      await settings.write(runningRestSetting, 'not a rest');
+
+      final (container, _) = await launch();
+
+      expect(container.read(restTimerProvider), isNull);
+      expect(await settings.readRaw(runningRestSetting), isNull);
+    });
+  });
 }
 
 /// Stands in for the real service, which needs a device to do anything.
@@ -383,6 +600,9 @@ class _RecordingNotifications extends NotificationService {
   _RecordingNotifications() : super(FlutterLocalNotificationsPlugin());
 
   final List<String> calls = <String>[];
+
+  /// Whether each scheduled alarm was asked to vibrate.
+  final List<bool> vibrations = <bool>[];
 
   @override
   Future<void> showRestRunning({
@@ -401,7 +621,10 @@ class _RecordingNotifications extends NotificationService {
     required int seconds,
     required String exerciseName,
     required bool vibrate,
-  }) async => calls.add('schedule:$seconds');
+  }) async {
+    calls.add('schedule:$seconds');
+    vibrations.add(vibrate);
+  }
 
   @override
   Future<void> cancelRestOver() async => calls.add('cancel');

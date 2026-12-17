@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../l10n/app_language.dart';
@@ -19,7 +18,25 @@ part 'notification_service.g.dart';
 const restTimerRunningChannelId = 'rest_timer_running';
 
 /// Channel for the "rest over" alert, which does need to interrupt.
-const restTimerDoneChannelId = 'rest_timer_done';
+///
+/// Not the id it started with: the alert used to live on a single
+/// 'rest_timer_done' channel, created with vibration on or off depending on
+/// the switch at the time. Reusing that id for the vibrating variant would
+/// leave "Vibrate on" silent forever on a phone where it was first created
+/// with vibration off, so it is retired (see [_legacyRestTimerDoneChannelId]).
+const restTimerDoneChannelId = 'rest_timer_done_vibrate';
+
+/// The single "rest over" channel from before the Vibrate switch chose one.
+/// Deleted on start-up so it does not linger in the system settings.
+const _legacyRestTimerDoneChannelId = 'rest_timer_done';
+
+/// The same alert without vibration, for when the Vibrate switch is off.
+///
+/// A channel of its own because, from Android 8 on, vibration belongs to the
+/// channel and is fixed the moment Android first creates it — asking for it
+/// per notification is ignored. With one channel the switch did nothing at
+/// all; with two it picks a channel instead of trying to change one.
+const restTimerDoneNoVibrationChannelId = 'rest_timer_done_no_vibration';
 
 /// Fixed notification id, shared by the live countdown and the alert.
 ///
@@ -47,13 +64,17 @@ class NotificationService {
 
   bool _ready = false;
 
-  /// Prepares the plugin and the timezone database.
+  /// Prepares the plugin.
   ///
   /// Called lazily on first use rather than at startup: most launches never
-  /// start a rest timer, and this costs a timezone database load.
+  /// start a rest timer.
+  ///
+  /// No timezone database. The only scheduled notification is "this many
+  /// seconds from now", which needs no zone, and loading the database meant
+  /// parsing a few hundred kilobytes on the UI thread — the first time, right
+  /// in the middle of the transition into the workout screen.
   Future<void> _ensureReady() async {
     if (_ready) return;
-    tzdata.initializeTimeZones();
     await _plugin.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -72,6 +93,22 @@ class NotificationService {
       ),
     );
     _ready = true;
+    await _retireLegacyChannels();
+  }
+
+  /// Deletes channels the app no longer posts to. Best effort: a channel left
+  /// behind only clutters the system settings, so failing here is no reason
+  /// to stop a notification from being shown.
+  Future<void> _retireLegacyChannels() async {
+    try {
+      await _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >()
+          ?.deleteNotificationChannel(channelId: _legacyRestTimerDoneChannelId);
+    } catch (_) {
+      // Not Android, or the plugin is unavailable: nothing to retire.
+    }
   }
 
   /// Alert settings for the "rest over" notification on iOS.
@@ -203,24 +240,41 @@ class NotificationService {
         title: strings.notificationRestOverTitle,
         body: strings.notificationRestOverBody(exerciseName),
         notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            restTimerDoneChannelId,
-            strings.notificationRestOverChannel,
-            channelDescription: strings.notificationRestOverChannelDescription,
-            importance: Importance.high,
-            priority: Priority.high,
-            enableVibration: vibrate,
-            category: AndroidNotificationCategory.alarm,
-            // This one is finished business, so it behaves like a normal
-            // notification: swipeable, and gone once tapped.
-            timeoutAfter: 60000,
-          ),
+          android: _restOverAndroid(strings, vibrate: vibrate),
           iOS: _darwinAlert,
         ),
       );
     } catch (_) {
       // Nothing to do: the on-screen timer still works.
     }
+  }
+
+  /// The Android side of the "rest over" alert, shared by [notifyRestOver]
+  /// and [scheduleRestOver] so the two can't drift apart.
+  ///
+  /// [vibrate] picks the channel, not just the flag: see
+  /// [restTimerDoneNoVibrationChannelId]. The flag is still passed, for the
+  /// Android versions from before channels, which do read it.
+  static AndroidNotificationDetails _restOverAndroid(
+    AppLocalizations strings, {
+    required bool vibrate,
+  }) {
+    return AndroidNotificationDetails(
+      vibrate ? restTimerDoneChannelId : restTimerDoneNoVibrationChannelId,
+      vibrate
+          ? strings.notificationRestOverChannel
+          : strings.notificationRestOverNoVibrationChannel,
+      channelDescription: vibrate
+          ? strings.notificationRestOverChannelDescription
+          : strings.notificationRestOverNoVibrationChannelDescription,
+      importance: Importance.high,
+      priority: Priority.high,
+      enableVibration: vibrate,
+      category: AndroidNotificationCategory.alarm,
+      // This one is finished business, so it behaves like a normal
+      // notification: swipeable, and gone once tapped.
+      timeoutAfter: 60000,
+    );
   }
 
   /// Schedules the same alert via an alarm, as a backstop.
@@ -248,20 +302,15 @@ class NotificationService {
         id: restTimerNotificationId,
         title: strings.notificationRestOverTitle,
         body: strings.notificationRestOverBody(exerciseName),
+        // UTC, which is exact for "this many seconds from now" and is built
+        // in, so it needs no timezone database (see [_ensureReady]). Not
+        // `tz.local`: without the database that is never set, and reading it
+        // throws.
         scheduledDate: tz.TZDateTime.now(
-          tz.local,
+          tz.UTC,
         ).add(Duration(seconds: seconds)),
         notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            restTimerDoneChannelId,
-            strings.notificationRestOverChannel,
-            channelDescription: strings.notificationRestOverChannelDescription,
-            importance: Importance.high,
-            priority: Priority.high,
-            enableVibration: vibrate,
-            timeoutAfter: 60000,
-            category: AndroidNotificationCategory.alarm,
-          ),
+          android: _restOverAndroid(strings, vibrate: vibrate),
           // On iOS this is the *only* rest notification — there's no live
           // countdown to replace, so it carries the whole feature there.
           iOS: _darwinAlert,

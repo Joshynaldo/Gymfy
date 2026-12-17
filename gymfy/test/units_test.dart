@@ -3,8 +3,10 @@
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymfy/features/progress/data/measurement_units.dart';
 import 'package:gymfy/shared/data/settings_repository.dart';
 import 'package:gymfy/shared/database/app_database.dart';
+import 'package:gymfy/shared/models/body_measurement.dart';
 import 'package:gymfy/shared/utils/format.dart';
 import 'package:gymfy/shared/utils/units.dart';
 
@@ -127,6 +129,64 @@ void main() {
     test('the bare form leaves the label to the caller', () {
       expect(formatWeightIn(62.5, WeightUnit.kg), '62.5');
       expect(formatWeightIn(100, WeightUnit.lbs), '220.5');
+    });
+
+    test('a half pound that was lifted reads as one', () {
+      // 17.5 lb dumbbells, or a 45 lb bar with 1.25 lb micro plates. Rounded
+      // to the pound they read as 18 and 48, and going from 47.5 to 48 would
+      // announce a record of "48 lbs, was 48 lbs".
+      expect(
+        formatWeightUnit(
+          weightToKilograms(47.5, WeightUnit.lbs),
+          WeightUnit.lbs,
+        ),
+        '47.5 lbs',
+      );
+      expect(
+        formatWeightUnit(
+          weightToKilograms(12.5, WeightUnit.lbs),
+          WeightUnit.lbs,
+        ),
+        '12.5 lbs',
+      );
+    });
+
+    test('a quarter kilo that was picked reads as one', () {
+      // The weight wheel offers quarter kilos.
+      expect(formatWeightUnit(82.25, WeightUnit.kg), '82.25 kg');
+      expect(formatWeightUnit(22.75, WeightUnit.kg), '22.75 kg');
+    });
+
+    test('a whole pound is never shown with a trailing .0', () {
+      // 150 lb comes back from kilograms as 149.99999999999997.
+      expect(
+        formatWeightUnit(
+          weightToKilograms(150, WeightUnit.lbs),
+          WeightUnit.lbs,
+        ),
+        '150 lbs',
+      );
+    });
+  });
+
+  group('measurements', () {
+    test('a body weight on the quarter kilo is shown as weighed', () {
+      expect(
+        MeasurementField.weight.formatValue(82.25, WeightUnit.kg),
+        '82.25',
+      );
+      expect(
+        MeasurementField.weight.formatValue(
+          weightToKilograms(181.5, WeightUnit.lbs),
+          WeightUnit.lbs,
+        ),
+        '181.5',
+      );
+    });
+
+    test('a converted body weight is still rounded', () {
+      // 82.5 kg is 181.88 lbs, which nobody weighed.
+      expect(MeasurementField.weight.formatValue(82.5, WeightUnit.lbs), '182');
     });
   });
 

@@ -295,11 +295,12 @@ void main() {
       bool plateLoaded = true,
       List<double> plates = defaultPlatesKg,
       double bar = 20,
+      WeightUnit unit = WeightUnit.kg,
     }) {
       return loadableSuggestion(
         suggestion: suggestion,
         plateLoaded: plateLoaded,
-        unit: WeightUnit.kg,
+        unit: unit,
         plates: plates,
         bar: bar,
       );
@@ -337,8 +338,49 @@ void main() {
 
     test('a non-plate exercise rounds to the unit increment instead', () {
       // Dumbbells and machines move in their own steps; the plate inventory
-      // says nothing about them.
-      expect(round(raw(22.7, OverloadReason.earned), plateLoaded: false), 22.5);
+      // says nothing about them. An increase still rounds up, as on a bar.
+      expect(round(raw(22.7, OverloadReason.earned), plateLoaded: false), 23);
+    });
+
+    test('a small increase on a dumbbell still moves it up', () {
+      // 2.5 % of 8 kg is 0.2 kg. To the nearest half kilo that is 8 kg again,
+      // and "going up to 8 kg" would then repeat every week for good.
+      expect(round(raw(8.2, OverloadReason.earned), plateLoaded: false), 8.5);
+      expect(round(raw(8, OverloadReason.repeat), plateLoaded: false), 8);
+      expect(round(raw(7.3, OverloadReason.deload), plateLoaded: false), 7);
+    });
+
+    test('a small increase in pounds moves up a whole pound', () {
+      final result = round(
+        raw(weightToKilograms(20.4, WeightUnit.lbs), OverloadReason.earned),
+        plateLoaded: false,
+        unit: WeightUnit.lbs,
+      );
+      expect(weightIn(result, WeightUnit.lbs), closeTo(21, 1e-9));
+    });
+
+    test('the same weight again is the weight lifted, half pounds too', () {
+      // A 17.5 lb dumbbell is a real dumbbell. "Same as last time" rounded to
+      // 18 lbs would be a weight nobody lifted.
+      final result = round(
+        raw(weightToKilograms(17.5, WeightUnit.lbs), OverloadReason.repeat),
+        plateLoaded: false,
+        unit: WeightUnit.lbs,
+      );
+      expect(weightIn(result, WeightUnit.lbs), closeTo(17.5, 1e-9));
+    });
+
+    test('a weight under the bar is never topped up to the bar', () {
+      // Lifted some other way than on this bar. Topping it up to the empty
+      // bar and a pair of plates would make "the same again" heavier.
+      expect(round(raw(15, OverloadReason.repeat)), 15);
+      expect(round(raw(13.5, OverloadReason.deload)), 13.5);
+      expect(round(raw(12.6, OverloadReason.blockDeload)), 12.5);
+    });
+
+    test('a deload from the empty bar stays on the bar', () {
+      // 90% of an empty 20 kg bar is 18 kg, which no bar can make.
+      expect(round(raw(18, OverloadReason.deload)), 20);
     });
 
     test('first time gives zero rather than a made-up number', () {

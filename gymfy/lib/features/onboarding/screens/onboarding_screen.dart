@@ -9,6 +9,7 @@ import '../../../shared/data/lifter_sex.dart';
 import '../../../shared/utils/units.dart';
 import '../../../shared/widgets/accent_swatch.dart';
 import '../../../shared/widgets/app_picker.dart';
+import '../../../shared/widgets/app_segmented.dart';
 import '../../../shared/widgets/weight_wheel.dart';
 import '../../overload/widgets/overload_settings.dart';
 import '../data/onboarding_repository.dart';
@@ -270,25 +271,22 @@ class _NamePage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          SegmentedButton<LifterSex?>(
+          AppSegmented<LifterSex?>(
             segments: [
               for (final option in LifterSex.values)
-                ButtonSegment(
+                (
                   value: option,
-                  label: Text(option.localizedLabel(l10n)),
+                  label: option.localizedLabel(l10n),
+                  leading: null,
                 ),
               // An explicit way out, so skipping is a choice you can see rather
               // than the absence of one. Without it the only way past is to
               // leave a control untouched, which reads as an unanswered
               // question rather than a declined one.
-              ButtonSegment(
-                value: null,
-                label: Text(l10n.onboardingSexDecline),
-              ),
+              (value: null, label: l10n.onboardingSexDecline, leading: null),
             ],
-            selected: {sex},
-            showSelectedIcon: false,
-            onSelectionChanged: (selection) => onSexChanged(selection.first),
+            selected: sex,
+            onChanged: onSexChanged,
           ),
         ],
       ),
@@ -335,15 +333,13 @@ class _BodyweightPage extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SegmentedButton<WeightUnit>(
+          AppSegmented<WeightUnit>(
             segments: [
               for (final option in WeightUnit.values)
-                ButtonSegment(value: option, label: Text(option.label)),
+                (value: option, label: option.label, leading: null),
             ],
-            selected: {unit},
-            showSelectedIcon: false,
-            onSelectionChanged: (selection) =>
-                setWeightUnit(ref, selection.first),
+            selected: unit,
+            onChanged: (value) => setWeightUnit(ref, value),
           ),
           const SizedBox(height: 16),
           WeightWheel(

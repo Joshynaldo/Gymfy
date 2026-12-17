@@ -83,6 +83,50 @@ void main() {
     ]);
   });
 
+  test(
+    'a lift the day plans twice is copied once, at its first place',
+    () async {
+      // The day builder refuses a duplicate now, but a day planned before it
+      // did — or read in from a plan file — can still have one. Both copies
+      // would share one list of sets, and the second would come back as
+      // work to do once the first was finished.
+      //
+      // Written straight to the table, past the day builder's own check.
+      for (final (position, exerciseId, group) in [
+        (0, 'barbell_bench_press', null),
+        // The second bench was paired with the row.
+        (1, 'barbell_row', 1),
+        (2, 'barbell_bench_press', 1),
+        (3, 'dumbbell_curl', null),
+      ]) {
+        await db
+            .into(db.workoutExercises)
+            .insert(
+              WorkoutExercisesCompanion.insert(
+                dayId: dayId,
+                exerciseId: exerciseId,
+                position: Value(position),
+                defaultSets: const Value(4),
+                supersetGroup: Value(group),
+              ),
+            );
+      }
+
+      final id = await sessions.startSession(dayId: dayId, name: 'Push');
+      final entries = await sessions.watchSessionExercises(id).first;
+
+      expect(entries.map((e) => e.exercise.id), [
+        'barbell_bench_press',
+        'barbell_row',
+        'dumbbell_curl',
+      ]);
+      expect(entries.map((e) => e.row.position), [0, 1, 2]);
+      expect(entries.first.planned?.defaultSets, 4);
+      // The row lost its partner, so it is no superset any more.
+      expect(entries.map((e) => e.supersetGroup), [null, null, null]);
+    },
+  );
+
   test('a free workout has no day and an empty running order', () async {
     final id = await sessions.startFreeSession(name: '  Free workout ');
 

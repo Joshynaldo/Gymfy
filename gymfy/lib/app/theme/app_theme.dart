@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../shared/data/settings_repository.dart';
+import 'accent_color.dart';
 import 'glass.dart';
 import 'motion.dart';
 import '../../shared/widgets/lucide_icons.dart';
@@ -276,6 +277,27 @@ final appThemeProvider = Provider<AppTheme>((ref) {
   return ref.watch(storedAppThemeProvider).value ?? AppTheme.darkDefault;
 });
 
+/// The [ThemeData] the app runs on: [buildAppTheme] for the chosen theme and
+/// accent, built once per change of either and handed out as the same
+/// instance until then.
+///
+/// Why not just build it where it is used: a freshly built ThemeData never
+/// equals the last one, even from the same inputs — the navigation bar's
+/// label and icon styles are closures, and a closure only equals itself — and
+/// `MaterialApp` answers any unequal theme by animating to it. That is a
+/// 200 ms lerp in which every widget that reads the theme rebuilds on every
+/// frame, offstage tabs included. Built inline in the app root, every rebuild
+/// of the root started one, whatever the rebuild was about. From here a root
+/// rebuild gets back the identical object and nothing moves, while picking a
+/// theme or an accent still builds a new one — so the picker's cross-fade
+/// plays exactly as before.
+final appThemeDataProvider = Provider<ThemeData>((ref) {
+  return buildAppTheme(
+    ref.watch(appThemeProvider),
+    ref.watch(accentColorProvider),
+  );
+});
+
 /// Stores a theme choice, from a widget. Mirrors `setWeightUnit` in units.dart.
 Future<void> setAppTheme(WidgetRef ref, AppTheme theme) {
   return ref
@@ -459,25 +481,10 @@ TextTheme _hyperText(AppPalette palette) {
 
 /// Builds the [ThemeData] for [theme], tinted by [accent].
 ///
-/// Called from `main.dart` whenever either changes.
+/// The app itself reads it through [appThemeDataProvider], which calls this
+/// only when either changes.
 ThemeData buildAppTheme(AppTheme theme, Color accent) {
   final palette = theme.palette;
-  // Seed a Material 3 dark scheme from the accent, then pin the key roles so
-  // the accent stays crisp and the palette's greys aren't overridden by the
-  // scheme's generated ones.
-  final scheme =
-      ColorScheme.fromSeed(
-        seedColor: accent,
-        brightness: Brightness.dark,
-      ).copyWith(
-        primary: accent,
-        surface: palette.surface,
-        onSurface: palette.textPrimary,
-        onSurfaceVariant: palette.textMuted,
-        surfaceContainerHighest: palette.surfaceHigh,
-        outline: palette.outline,
-        outlineVariant: palette.outline,
-      );
 
   // Derived rather than listed per theme, so a new palette can't accidentally
   // ship invisible cards. A card needs an outline when it doesn't stand out
@@ -500,11 +507,95 @@ ThemeData buildAppTheme(AppTheme theme, Color accent) {
   // instead of testing which theme is on.
   final glass = theme == AppTheme.hyper ? _hyperGlass : const GlassStyle.off();
 
-  return ThemeData(
+  // Everything that floats *over* a screen rather than sitting in it: dialogs,
+  // menus, snackbars, the date picker, tooltips.
+  //
+  // On the flat themes that is the palette's lifted grey. On Hyper the glass
+  // shells (GlassDialog, GlassSheet) draw their own pane, but Material still
+  // draws a few overlays itself — the date picker, popup menus, snackbars —
+  // and those need an *opaque* colour: they cover moving content and carry
+  // text. This is the sheet pane's gradient flattened onto the ground, so a
+  // date picker opened from a glass dialog reads as the same material.
+  final overlay = glass.enabled ? const Color(0xFF18172A) : palette.surfaceHigh;
+  final overlaySide = glass.enabled
+      ? const BorderSide(color: Color(0x1FFFFFFF))
+      : cardBorder;
+  final overlayRadius = BorderRadius.circular(glass.enabled ? 28 : 24);
+  final onAcc = onAccent(accent);
+
+  // Seed a Material 3 dark scheme from the accent, then pin every role a
+  // widget actually draws with to the palette.
+  //
+  // Pinning only the obvious few (surface, text) was not enough. Material's
+  // own components reach for the rest — a dialog is `surfaceContainerHigh`, a
+  // snackbar `inverseSurface`, a selected chip or segment `secondaryContainer`,
+  // a floating button `primaryContainer` — and left to `fromSeed` those are
+  // tones generated from the accent, not the theme. That is how a Gruvbox
+  // screen ended up with a blue-grey dialog on it, an AMOLED one with a navy
+  // date picker, and every snackbar in the app came out as a pale lavender
+  // slab: each was correct for the seed and wrong for the theme around it.
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: accent,
+        brightness: Brightness.dark,
+      ).copyWith(
+        primary: accent,
+        onPrimary: onAcc,
+        // Tinted *surfaces* rather than generated tones: the accent laid over
+        // the palette's own grey, so a selected chip on Dracula is a purple
+        // wash on Dracula's grey, not a stock Material container.
+        primaryContainer: Color.alphaBlend(
+          accent.withValues(alpha: 0.24),
+          palette.surfaceHigh,
+        ),
+        onPrimaryContainer: palette.textPrimary,
+        secondary: accent,
+        onSecondary: onAcc,
+        secondaryContainer: Color.alphaBlend(
+          accent.withValues(alpha: 0.20),
+          palette.surfaceHigh,
+        ),
+        onSecondaryContainer: palette.textPrimary,
+        surface: palette.surface,
+        onSurface: palette.textPrimary,
+        onSurfaceVariant: palette.textMuted,
+        surfaceDim: palette.background,
+        surfaceBright: palette.surfaceHigh,
+        surfaceContainerLowest: palette.background,
+        surfaceContainerLow: palette.surface,
+        surfaceContainer: Color.lerp(palette.surface, palette.surfaceHigh, 0.5),
+        surfaceContainerHigh: overlay,
+        surfaceContainerHighest: palette.surfaceHigh,
+        // Material 3 mixes the primary colour into raised surfaces as an
+        // "elevation tint". With a user-picked accent that means every menu
+        // and dialog takes on a cast of it — the accent leaking onto surfaces
+        // that are not the thing that matters.
+        surfaceTint: Colors.transparent,
+        // The light chip under a chart's finger and the like: the theme's own
+        // ink on the theme's own ground, rather than a generated pastel.
+        inverseSurface: palette.textPrimary,
+        onInverseSurface: palette.background,
+        inversePrimary: accent,
+        outline: palette.outline,
+        outlineVariant: palette.outline,
+        shadow: Colors.black,
+        scrim: Colors.black,
+      );
+
+  final base = ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: scheme,
     extensions: [glass],
+
+    // The plain ripple rather than Material 3's default sparkle. The sparkle
+    // is a fragment shader: it has to be compiled the first time anything is
+    // tapped — a visible hitch on the very first tap of a session — and it
+    // costs a shader pass per splash on the older Android GPUs this app
+    // targets. Most surfaces here answer a press by scaling (see Pressable)
+    // and switch the splash off entirely; the ones that keep one do not need
+    // it to glitter.
+    splashFactory: InkRipple.splashFactory,
 
     // Hyper's typeface, and Hyper's alone. A grotesque with tight apertures and
     // a near-square figure set — it holds up at 11px tracked caps and at a
@@ -602,9 +693,172 @@ ThemeData buildAppTheme(AppTheme theme, Color accent) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: accent,
-        foregroundColor: onAccent(accent),
+        foregroundColor: onAcc,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: palette.textPrimary,
+        side: BorderSide(color: palette.outline),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: accent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
+
+    // The few Material floating buttons left behave like the app's own
+    // primary button: the accent itself, not a generated container tone of
+    // it, and flat — the glow belongs to AppButton.
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: accent,
+      foregroundColor: onAcc,
+      elevation: 2,
+      focusElevation: 2,
+      hoverElevation: 3,
+      highlightElevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    ),
+
+    // One answer to "what does a text field look like", wherever it is.
+    //
+    // Screens had drifted into three: Material's bare underline, an outlined
+    // box, and a filled pill. Filled with a lift of the theme's own ink
+    // rather than a fixed grey, so the same field reads on a card, on a
+    // dialog and on the AMOLED ground — a surface-coloured fill disappears on
+    // whichever of those happens to share its colour.
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: palette.textPrimary.withValues(alpha: 0.07),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: cardBorder,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: cardBorder,
+      ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: accent, width: 1.6),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.error),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.error, width: 1.6),
+      ),
+      prefixIconColor: palette.textMuted,
+      suffixIconColor: palette.textMuted,
+    ),
+
+    dialogTheme: DialogThemeData(
+      backgroundColor: overlay,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: overlayRadius,
+        side: overlaySide,
+      ),
+    ),
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: overlay,
+      surfaceTintColor: Colors.transparent,
+      headerForegroundColor: palette.textPrimary,
+      dividerColor: palette.outline,
+      shape: RoundedRectangleBorder(
+        borderRadius: overlayRadius,
+        side: overlaySide,
+      ),
+    ),
+    // A fallback only: the app's sheets go through GlassSheet, which paints
+    // its own surface. Anything that still opens a bare Material sheet gets
+    // the same colour and corner instead of a stock tonal grey.
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: overlay,
+      modalBackgroundColor: overlay,
+      surfaceTintColor: Colors.transparent,
+      dragHandleColor: palette.textMuted.withValues(alpha: 0.4),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: overlay,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: overlaySide,
+      ),
+    ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(overlay),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: overlaySide,
+          ),
+        ),
+      ),
+    ),
+    listTileTheme: ListTileThemeData(
+      iconColor: palette.textMuted,
+      textColor: palette.textPrimary,
+      // Rounded so a row's press highlight follows the card it sits in
+      // rather than cutting a square out of a rounded corner.
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: accent,
+      linearTrackColor: palette.surfaceHigh,
+      circularTrackColor: Colors.transparent,
+    ),
+  );
+
+  // The text-bearing component themes are added once the text theme exists,
+  // so they inherit the theme's typeface — Hyper's grotesque included —
+  // instead of quietly falling back to Roboto inside a snackbar.
+  return base.copyWith(
+    snackBarTheme: SnackBarThemeData(
+      // Floating: a full-width bar welded above the navigation bar reads as
+      // part of the chrome, and on Hyper it would sit flush against a pill
+      // that is designed to hover.
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: overlay,
+      // No shadow: on these near-black grounds a drop shadow does not read as
+      // lift, it reads as a hard black ring round the bar. The border below
+      // already separates it from whatever it floats over.
+      elevation: 0,
+      contentTextStyle: base.textTheme.bodyMedium?.copyWith(
+        color: palette.textPrimary,
+      ),
+      actionTextColor: accent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: glass.enabled || cardBorder != BorderSide.none
+            ? overlaySide
+            : BorderSide(color: palette.outline),
+      ),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: overlay,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: palette.outline),
+      ),
+      textStyle: base.textTheme.bodySmall?.copyWith(color: palette.textPrimary),
     ),
   );
 }

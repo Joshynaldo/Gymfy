@@ -400,7 +400,7 @@ class _ExerciseRow extends _Row {
 }
 
 /// The library: cards under plain category headings.
-class _CategorisedList extends StatelessWidget {
+class _CategorisedList extends StatefulWidget {
   const _CategorisedList({
     required this.rows,
     required this.selected,
@@ -414,58 +414,88 @@ class _CategorisedList extends StatelessWidget {
   final ValueChanged<String> onToggle;
 
   @override
+  State<_CategorisedList> createState() => _CategorisedListState();
+}
+
+class _CategorisedListState extends State<_CategorisedList> {
+  /// Set by the first scroll, and never cleared.
+  ///
+  /// The rows on screen when the library opens settle in; every row after
+  /// that — reached by scrolling, or brought back by scrolling up again — is
+  /// simply there. A fling through a few hundred exercises should move the
+  /// list, not set off a fade on each row it passes. Not state: nothing on
+  /// screen changes when it flips, it only decides how rows built *later*
+  /// arrive.
+  bool _scrolled = false;
+
+  /// Rows past this index start below the fold on any phone, so they would
+  /// only ever be reached by scrolling anyway.
+  static const _entranceRows = 14;
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final rows = widget.rows;
+    final selected = widget.selected;
+    final selecting = widget.selecting;
+    final onToggle = widget.onToggle;
 
-    return ListView.builder(
-      // Room to scroll the last card clear of the FAB, plus whatever the
-      // floating navigation pill covers. Only the bottom: the screen has
-      // already held its search header clear of the app bar.
-      // Both insets: the list runs the full height of the screen and passes
-      // under the bar at the top and the pill at the bottom, which is the
-      // arrangement that gives either of them anything to blur.
-      padding: const EdgeInsets.only(bottom: 96) + barInsets(context),
-      itemCount: rows.length,
-      itemBuilder: (context, index) {
-        final row = rows[index];
-        return FadeSlideIn(
-          child: switch (row) {
-            _HeaderRow() => AppSectionHeader(
-              title: row.group.localizedLabel(l10n),
-              count: row.count,
-              first: index == 0,
-            ),
-            _ExerciseRow() => AppTile(
-              icon: exerciseIcon,
-              // A still of the movement rather than the same dumbbell symbol
-              // seventy-eight times. Recognising a lift by its shape is faster
-              // than reading its name, which is the whole job of this list.
-              leading: ExerciseThumbnail(
-                gifPath: row.exercise.gifPath,
-                selected: selected.contains(row.exercise.id),
-                // This is the list the detail screen is pushed from, so this is
-                // the still that flies up into the player there.
-                heroTag: exerciseHeroTag(row.exercise.id),
-              ),
-              title: row.exercise.name,
-              subtitle: row.exercise.muscleIds
-                  .map((id) => muscleLabel(id, l10n: l10n))
-                  .join(' · '),
-              titleTrailing: row.exercise.isCustom
-                  ? const _CustomBadge()
-                  : null,
-              selected: selected.contains(row.exercise.id),
-              // Long-press starts a selection; once one is running, a plain tap
-              // toggles instead of navigating. Keeping tap as "open" until then
-              // means browsing never costs an extra step.
-              onTap: selecting
-                  ? () => onToggle(row.exercise.id)
-                  : () => context.go('/exercises/${row.exercise.id}'),
-              onLongPress: selecting ? null : () => onToggle(row.exercise.id),
-            ),
-          },
-        );
+    return NotificationListener<ScrollUpdateNotification>(
+      onNotification: (notification) {
+        if (notification.depth == 0) _scrolled = true;
+        return false;
       },
+      child: ListView.builder(
+        // Room to scroll the last card clear of the FAB, plus whatever the
+        // floating navigation pill covers. Only the bottom: the screen has
+        // already held its search header clear of the app bar.
+        // Both insets: the list runs the full height of the screen and passes
+        // under the bar at the top and the pill at the bottom, which is the
+        // arrangement that gives either of them anything to blur.
+        padding: const EdgeInsets.only(bottom: 96) + barInsets(context),
+        itemCount: rows.length,
+        itemBuilder: (context, index) {
+          final row = rows[index];
+          return FadeSlideIn(
+            animate: !_scrolled && index < _entranceRows,
+            child: switch (row) {
+              _HeaderRow() => AppSectionHeader(
+                title: row.group.localizedLabel(l10n),
+                count: row.count,
+                first: index == 0,
+              ),
+              _ExerciseRow() => AppTile(
+                icon: exerciseIcon,
+                // A still of the movement rather than the same dumbbell symbol
+                // seventy-eight times. Recognising a lift by its shape is faster
+                // than reading its name, which is the whole job of this list.
+                leading: ExerciseThumbnail(
+                  gifPath: row.exercise.gifPath,
+                  selected: selected.contains(row.exercise.id),
+                  // This is the list the detail screen is pushed from, so this is
+                  // the still that flies up into the player there.
+                  heroTag: exerciseHeroTag(row.exercise.id),
+                ),
+                title: row.exercise.name,
+                subtitle: row.exercise.muscleIds
+                    .map((id) => muscleLabel(id, l10n: l10n))
+                    .join(' · '),
+                titleTrailing: row.exercise.isCustom
+                    ? const _CustomBadge()
+                    : null,
+                selected: selected.contains(row.exercise.id),
+                // Long-press starts a selection; once one is running, a plain tap
+                // toggles instead of navigating. Keeping tap as "open" until then
+                // means browsing never costs an extra step.
+                onTap: selecting
+                    ? () => onToggle(row.exercise.id)
+                    : () => context.go('/exercises/${row.exercise.id}'),
+                onLongPress: selecting ? null : () => onToggle(row.exercise.id),
+              ),
+            },
+          );
+        },
+      ),
     );
   }
 }

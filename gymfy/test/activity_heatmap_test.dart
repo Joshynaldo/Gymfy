@@ -1,13 +1,16 @@
 // The activity heatmap: how sessions become per-day minutes, how minutes
 // become shades, and how the year-long grid is laid out.
 
+import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymfy/features/home/data/activity_repository.dart';
 import 'package:gymfy/features/progress/widgets/activity_heatmap.dart';
+import 'package:gymfy/shared/data/current_day.dart';
 import 'package:gymfy/shared/database/app_database.dart';
 
 import 'support/default_accent.dart';
@@ -216,21 +219,45 @@ void main() {
     setUp(() async {
       db = AppDatabase.forTesting(NativeDatabase.memory());
       activity = ActivityRepository(db);
+      // A logged set needs a real exercise to reference.
+      await db
+          .into(db.exercises)
+          .insert(
+            ExercisesCompanion.insert(
+              id: 'bench',
+              name: 'Bench Press',
+              muscleIds: const ['chest'],
+            ),
+          );
     });
 
     tearDown(() => db.close());
 
+    /// A session, with one set logged in it unless [empty].
     Future<void> session({
       required DateTime startedAt,
       DateTime? completedAt,
+      bool empty = false,
     }) async {
-      await db
+      final id = await db
           .into(db.workoutSessions)
           .insert(
             WorkoutSessionsCompanion.insert(
               name: 'Push',
               startedAt: Value(startedAt),
               completedAt: Value(completedAt),
+            ),
+          );
+      if (empty) return;
+      await db
+          .into(db.loggedSets)
+          .insert(
+            LoggedSetsCompanion.insert(
+              sessionId: id,
+              exerciseId: 'bench',
+              setNumber: 1,
+              weight: const Value(60),
+              reps: const Value(8),
             ),
           );
     }
@@ -260,6 +287,22 @@ void main() {
         final result = await activity.watchMinutesByDay(_today).first;
         expect(result[DateTime(2026, 8, 24)], (minutes: 0, untimed: 1));
         expect(activityLevel(result[DateTime(2026, 8, 24)]!), 1);
+      },
+    );
+
+    test(
+      'a workout finished with nothing logged is not a trained day',
+      () async {
+        // Start tapped by mistake, then Finish. The streak, the goals and the
+        // recap don't count it, so the grid must not shade the day either.
+        await session(
+          startedAt: DateTime(2026, 8, 24, 17),
+          completedAt: DateTime(2026, 8, 24, 17, 2),
+          empty: true,
+        );
+
+        expect(await activity.watchMinutesByDay(_today).first, isEmpty);
+        expect(await activity.watchAllTrainingByDay().first, isEmpty);
       },
     );
 
@@ -453,6 +496,153 @@ void main() {
       // Back to the year summary rather than stuck on one day.
       expect(find.textContaining('Today'), findsNothing);
       expect(find.textContaining('this year'), findsOneWidget);
+    });
+
+    testWidgets('moves on to a new day when the app comes back on one', (
+      tester,
+    ) async {
+      // Home stays built in the background. Read off the clock, the grid went
+      // on treating yesterday as today until something else rebuilt it.
+      tester.view.physicalSize = Size(activityGridWidth + 200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer(
+        overrides: [
+          defaultAccentOverride,
+          activityMinutesProvider.overrideWith(
+            (ref) => Stream.value({
+              DateTime(2026, 8, 25): (minutes: 30, untimed: 0),
+            }),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      // Opened on Monday.
+      withClock(Clock.fixed(_today), () => container.read(currentDayProvider));
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(child: ActivityHeatmap()),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      // Tuesday is the square under today's.
+      final tuesday =
+          tester.getTopLeft(find.byKey(activityGridKey)) +
+          activityCellCentre(week: activityWeeks - 1, weekdayRow: 1);
+      await tester.tapAt(tuesday);
+      await tester.pump();
+      // Still tomorrow, so not a day you can pick yet.
+      expect(find.textContaining('30 min trained'), findsNothing);
+
+      // Back in the foreground on Tuesday.
+      withClock(
+        Clock.fixed(_today.add(const Duration(days: 1))),
+        () => container.read(currentDayProvider.notifier).check(),
+      );
+      await tester.pump();
+      await tester.tapAt(tuesday);
+      await tester.pump();
+
+      expect(find.textContaining('Today'), findsOneWidget);
+      expect(find.textContaining('30 min trained'), findsOneWidget);
+    });
+  });
+
+  group('painting', () {
+    Future<void> pump(WidgetTester tester, {Listenable? rebuild}) async {
+      // Wide enough for the whole year, as in 'on screen' above, so a tap
+      // lands where the geometry says it does.
+      tester.view.physicalSize = Size(activityGridWidth + 200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            defaultAccentOverride,
+            activityMinutesProvider.overrideWith(
+              (ref) => Stream.value({
+                DateTime(2026, 8, 24): (minutes: 60, untimed: 0),
+              }),
+            ),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ListenableBuilder(
+                  listenable: rebuild ?? ValueNotifier(0),
+                  // A new widget each time, so the heatmap builds again.
+                  builder: (context, _) => ActivityHeatmap(today: _today),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('dragging the year slides a picture already drawn', (
+      tester,
+    ) async {
+      // The scroll view repaints its child on every frame of a drag. Without
+      // a boundary of its own under it, that meant painting the whole year —
+      // every square, every month name — again for each pixel moved.
+      await pump(tester);
+
+      RenderObject? node = tester
+          .renderObject(find.byKey(activityGridKey))
+          .parent;
+      var ownLayer = false;
+      while (node != null && node is! RenderAbstractViewport) {
+        if (node.isRepaintBoundary) {
+          ownLayer = true;
+          break;
+        }
+        node = node.parent;
+      }
+
+      expect(node, isNotNull, reason: 'the grid scrolls inside a viewport');
+      expect(ownLayer, isTrue);
+    });
+
+    testWidgets('a rebuild that changes nothing does not repaint', (
+      tester,
+    ) async {
+      // The palette is a new list on every build. Compared as a list, it made
+      // any rebuild at all — a theme tick, a parent's setState — redraw the
+      // year.
+      final rebuild = ValueNotifier(0);
+      addTearDown(rebuild.dispose);
+      await pump(tester, rebuild: rebuild);
+      final grid = tester.renderObject<RenderCustomPaint>(
+        find.byKey(activityGridKey),
+      );
+      final before = grid.painter!;
+
+      rebuild.value++;
+      await tester.pump();
+
+      final after = grid.painter!;
+      expect(after, isNot(same(before)), reason: 'it did build again');
+      expect(after.shouldRepaint(before), isFalse);
+
+      // While a change that is drawn still is.
+      await tester.tapAt(
+        tester.getTopLeft(find.byKey(activityGridKey)) +
+            activityCellCentre(week: activityWeeks - 1, weekdayRow: 0),
+      );
+      await tester.pump();
+      expect(grid.painter!.shouldRepaint(after), isTrue);
     });
   });
 }

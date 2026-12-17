@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/accent_color.dart';
+import '../../app/theme/app_theme.dart';
 import '../../app/theme/glass.dart';
 import '../../app/theme/motion.dart';
 import 'glyph_icon.dart';
@@ -407,7 +408,7 @@ class AppGlyph extends ConsumerWidget {
             : null,
       ),
       child: selected
-          ? const Icon(LucideIcons.check, size: 21, color: Colors.white)
+          ? Icon(LucideIcons.check, size: 21, color: onAccent(accent))
           : glyph != null
           ? GlyphIcon(glyph!, size: 20, color: restingInk)
           : Icon(icon, size: 21, color: restingInk),

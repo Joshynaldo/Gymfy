@@ -56,65 +56,7 @@ class DayBuilderScreen extends ConsumerWidget {
           if (planned.isEmpty) {
             return const _EmptyState();
           }
-          // Where each exercise sits within its superset, if it is in one.
-          final blocks = supersetBlocks(planned, (p) => p.entry.supersetGroup);
-          final placeOf = <int, _SupersetPlace>{
-            for (final block in blocks)
-              if (block.length > 1)
-                for (final (i, p) in block.indexed)
-                  p.entry.id: (first: i == 0, last: i == block.length - 1),
-          };
-
-          // Reorderable, with the drag on a handle rather than a long press
-          // on the whole row: a tap on the row already opens its targets, and
-          // a long press that sometimes edits and sometimes drags is a
-          // gesture nobody can predict.
-          return ReorderableListView.builder(
-            // It had no padding at all: on a glass theme the list now runs the
-            // full height of the screen, so it has to clear the bars itself.
-            // The extra at the foot is room for the floating Add button.
-            padding: const EdgeInsets.only(bottom: 80) + barInsets(context),
-            buildDefaultDragHandles: false,
-            // At the top, full width, in the accent — the shape the design
-            // gives the one thing a screen is for. It was a text button in
-            // the app bar, which is where you put an action you are not
-            // sure anyone wants; this is the whole point of the screen.
-            header: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: AppButton(
-                label: context.l10n.workoutStartWorkout,
-                icon: LucideIcons.play,
-                onPressed: () => _startWorkout(context, ref, title),
-              ),
-            ),
-            itemCount: planned.length,
-            onReorderItem: (from, to) {
-              final ids = [for (final p in planned) p.entry.id];
-              ids.insert(to, ids.removeAt(from));
-              ref
-                  .read(workoutRepositoryProvider)
-                  .reorderDayExercises(dayId, ids);
-            },
-            itemBuilder: (context, index) {
-              final item = planned[index];
-              return _PlannedExerciseTile(
-                key: ValueKey(item.entry.id),
-                index: index,
-                planned: item,
-                dayExercises: planned.length,
-                superset: placeOf[item.entry.id],
-                hasPrevious: index > 0,
-                hasNext: index < planned.length - 1,
-                linkedToPrevious:
-                    index > 0 &&
-                    placeOf.containsKey(item.entry.id) &&
-                    !placeOf[item.entry.id]!.first,
-                linkedToNext:
-                    placeOf.containsKey(item.entry.id) &&
-                    !placeOf[item.entry.id]!.last,
-              );
-            },
-          );
+          return _PlannedList(dayId: dayId, dayName: title, planned: planned);
         },
       ),
       // Centred rather than tucked into the right-hand corner: it is the only
@@ -151,17 +93,179 @@ class DayBuilderScreen extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Future<void> _startWorkout(
-    BuildContext context,
-    WidgetRef ref,
-    String dayName,
-  ) async {
-    final sessionId = await ref
-        .read(sessionRepositoryProvider)
-        .startSession(dayId: dayId, name: dayName);
+/// The day's exercises, in an order you can drag.
+///
+/// Stateful for one reason: the order on screen has to change in the same
+/// frame as the drop. The list arrives from the database, and the new order
+/// only comes back once the write and the re-query have both run on drift's
+/// background isolate — several frames later, more on an older phone. Drawn
+/// straight from the stream, the dropped row snapped back to where it came
+/// from and then jumped to where you put it. The session's own reorder sheet
+/// keeps a local order for the same reason.
+class _PlannedList extends ConsumerStatefulWidget {
+  const _PlannedList({
+    required this.dayId,
+    required this.dayName,
+    required this.planned,
+  });
+
+  final int dayId;
+
+  /// Snapshotted into a session started from here.
+  final String dayName;
+
+  /// As the database has it.
+  final List<PlannedExercise> planned;
+
+  @override
+  ConsumerState<_PlannedList> createState() => _PlannedListState();
+}
+
+class _PlannedListState extends ConsumerState<_PlannedList> {
+  /// The order just dropped, until the database catches up with it.
+  List<PlannedExercise>? _dropped;
+
+  @override
+  void didUpdateWidget(_PlannedList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final dropped = _dropped;
+    if (dropped == null || identical(widget.planned, oldWidget.planned)) {
+      return;
+    }
+
+    final fresh = {for (final p in widget.planned) p.entry.id: p};
+    final sameExercises =
+        fresh.length == dropped.length &&
+        dropped.every((p) => fresh.containsKey(p.entry.id));
+
+    if (!sameExercises || _sameOrder(widget.planned, dropped)) {
+      // Either the write has landed — the database's list is the truth
+      // again, superset tidy-up included — or exercises were added or
+      // removed, which a stale local order must not hide.
+      _dropped = null;
+    } else {
+      // A list from before the write: keep the dropped order, but take
+      // everything else from it, so an edit made meanwhile still shows.
+      _dropped = [for (final p in dropped) fresh[p.entry.id]!];
+    }
+  }
+
+  void _reorder(List<PlannedExercise> current, int from, int to) {
+    final moved = [...current];
+    moved.insert(to, moved.removeAt(from));
+    setState(() => _dropped = moved);
+    ref.read(workoutRepositoryProvider).reorderDayExercises(widget.dayId, [
+      for (final p in moved) p.entry.id,
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final planned = _dropped ?? widget.planned;
+
+    // Where each exercise sits within its superset, if it is in one.
+    final blocks = supersetBlocks(planned, (p) => p.entry.supersetGroup);
+    final placeOf = <int, _SupersetPlace>{
+      for (final block in blocks)
+        if (block.length > 1)
+          for (final (i, p) in block.indexed)
+            p.entry.id: (first: i == 0, last: i == block.length - 1),
+    };
+
+    // Reorderable, with the drag on a handle rather than a long press on the
+    // whole row: a tap on the row already opens its targets, and a long press
+    // that sometimes edits and sometimes drags is a gesture nobody can
+    // predict.
+    return ReorderableListView.builder(
+      // It had no padding at all: on a glass theme the list now runs the
+      // full height of the screen, so it has to clear the bars itself. The
+      // extra at the foot is room for the floating Add button.
+      padding: const EdgeInsets.only(bottom: 80) + barInsets(context),
+      buildDefaultDragHandles: false,
+      // At the top, full width, in the accent — the shape the design gives
+      // the one thing a screen is for. It was a text button in the app bar,
+      // which is where you put an action you are not sure anyone wants; this
+      // is the whole point of the screen.
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: _StartButton(dayId: widget.dayId, dayName: widget.dayName),
+      ),
+      itemCount: planned.length,
+      onReorderItem: (from, to) => _reorder(planned, from, to),
+      itemBuilder: (context, index) {
+        final item = planned[index];
+        return _PlannedExerciseTile(
+          key: ValueKey(item.entry.id),
+          index: index,
+          planned: item,
+          dayExercises: planned.length,
+          superset: placeOf[item.entry.id],
+          hasPrevious: index > 0,
+          hasNext: index < planned.length - 1,
+          linkedToPrevious:
+              index > 0 &&
+              placeOf.containsKey(item.entry.id) &&
+              !placeOf[item.entry.id]!.first,
+          linkedToNext:
+              placeOf.containsKey(item.entry.id) &&
+              !placeOf[item.entry.id]!.last,
+        );
+      },
+    );
+  }
+}
+
+/// Whether [a] and [b] hold the same exercises in the same order.
+bool _sameOrder(List<PlannedExercise> a, List<PlannedExercise> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].entry.id != b[i].entry.id) return false;
+  }
+  return true;
+}
+
+/// Start workout — or, while one is already running, the way back to it.
+///
+/// Resume rather than a second Start, exactly as on Home's Today card: two
+/// live sessions would split one workout's sets across both, and the older
+/// one would drop out of Home, the notification and the watch until the newer
+/// one was finished, then come back as if nothing had happened.
+class _StartButton extends ConsumerWidget {
+  const _StartButton({required this.dayId, required this.dayName});
+
+  final int dayId;
+  final String dayName;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final running = ref.watch(inProgressSessionProvider).value;
+
+    if (running != null) {
+      return AppButton(
+        label: context.l10n.workoutResumeWorkout(running.name),
+        icon: LucideIcons.play,
+        onPressed: () => context.go('/workout/session/${running.id}'),
+      );
+    }
+    return AppButton(
+      label: context.l10n.workoutStartWorkout,
+      icon: LucideIcons.play,
+      onPressed: () => _start(context, ref),
+    );
+  }
+
+  Future<void> _start(BuildContext context, WidgetRef ref) async {
+    final sessions = ref.read(sessionRepositoryProvider);
+    // Asked again at the tap, not left to the label: the button can be drawn
+    // before the running session has loaded, and a second Start is exactly
+    // what the label is there to prevent.
+    final running = await sessions.watchInProgressSession().first;
+    final id =
+        running?.id ?? await sessions.startSession(dayId: dayId, name: dayName);
     if (!context.mounted) return;
-    context.go('/workout/session/$sessionId');
+    context.go('/workout/session/$id');
   }
 }
 

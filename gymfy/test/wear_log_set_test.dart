@@ -612,6 +612,48 @@ void main() {
       expect(container.read(pickedExerciseProvider(sessionId)), 'bench');
     });
 
+    Future<void> logCurls(int count) async {
+      for (var n = 1; n <= count; n++) {
+        await sessions.logSet(
+          sessionId: sessionId,
+          exerciseId: 'curl',
+          setNumber: n,
+          weight: 30,
+          reps: 12,
+        );
+      }
+    }
+
+    test(
+      'the set that finishes a picked exercise hands the card back',
+      () async {
+        // Curls picked out of turn on the phone, the last one logged from the
+        // shade. The next set offered is the plan's again — not a fourth curl
+        // one tap away.
+        await logCurls(2);
+        container.read(pickedExerciseProvider(sessionId).notifier).pick('curl');
+
+        await bridge.handler!(_log(id: 'a', exerciseId: 'curl'));
+
+        expect(container.read(pickedExerciseProvider(sessionId)), isNull);
+        final order = await sessions.watchSessionExercises(sessionId).first;
+        expect(
+          currentSessionEntry(order, await logged())?.exercise.id,
+          'bench',
+        );
+        expect(_rests.map((r) => r.exerciseId), ['curl']);
+      },
+    );
+
+    test('but a set more on a finished pick keeps it', () async {
+      await logCurls(3);
+      container.read(pickedExerciseProvider(sessionId).notifier).pick('curl');
+
+      await bridge.handler!(_log(id: 'a', exerciseId: 'curl'));
+
+      expect(container.read(pickedExerciseProvider(sessionId)), 'curl');
+    });
+
     test('rests for the exercise\'s own length, not the fallback', () async {
       // Nothing is listening to the rest settings with the phone in a
       // pocket, and a provider read then answers with 90 seconds.

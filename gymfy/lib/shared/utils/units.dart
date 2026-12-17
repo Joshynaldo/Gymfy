@@ -23,10 +23,10 @@ const _kgPerLb = 0.45359237;
 
 /// A unit the user can choose to see weights in.
 enum WeightUnit {
-  kg('kg', 0.5),
-  lbs('lbs', 1);
+  kg('kg', 0.5, 0.25),
+  lbs('lbs', 1, 0.5);
 
-  const WeightUnit(this.label, this.increment);
+  const WeightUnit(this.label, this.increment, this.finestStep);
 
   /// Short label shown after a number, e.g. "kg".
   final String label;
@@ -37,6 +37,14 @@ enum WeightUnit {
   /// equivalent jump on a pound-plate barbell. Used when rounding an estimate
   /// to something you could actually load.
   final double increment;
+
+  /// The finest step a weight entered in this unit lands on: the weight
+  /// wheel's quarter kilo and half pound.
+  ///
+  /// Finer than [increment], because the weights people really lift are: a
+  /// 17.5 lb dumbbell, a 45 lb bar with 1.25 lb micro plates, a body weight of
+  /// 82.25 kg. See [displayWeightIn].
+  final double finestStep;
 
   /// Parses a stored value, falling back to kilograms.
   ///
@@ -88,6 +96,27 @@ double loadableWeightIn(double kilograms, WeightUnit unit) {
   return (weightIn(kilograms, unit) / step).round() * step;
 }
 
+/// [kilograms] in [unit], as a screen should show it: the number
+/// [formatWeightUnit] prints.
+///
+/// A weight that sits on the unit's [WeightUnit.finestStep] was entered in
+/// that unit, and is shown exactly as entered. Rounding it to the loadable
+/// step would show a logged 47.5 lb as 48, and a step from 47.5 to 48 would
+/// read as a record of "48 lbs, was 48 lbs". Anything else, like a weight
+/// converted from the other unit or an estimate, is rounded to the loadable
+/// step as before, so it doesn't trail decimals of conversion error.
+///
+/// "Sits on" allows a hundredth either side, for the dust a pound weight
+/// picks up on its way through kilograms. Snapped values are whole numbers
+/// of steps exactly, so a pound weight never prints as 149.99999999999997.
+double displayWeightIn(double kilograms, WeightUnit unit) {
+  final shown = weightIn(kilograms, unit);
+  final fine = unit.finestStep;
+  final snapped = (shown / fine).round() * fine;
+  if ((shown - snapped).abs() < 0.01) return snapped;
+  return loadableWeightIn(kilograms, unit);
+}
+
 /// Formats a stored weight in [unit], without the unit label — for places that
 /// show the label separately, like a text field suffix or a chart axis.
 ///
@@ -105,15 +134,16 @@ String formatWeightIn(
 
 /// Formats a stored weight with its unit, e.g. "62.5 kg" or "138 lbs".
 ///
-/// The one function nearly every screen wants. Rounds to something loadable
-/// first, so a converted weight reads like a weight rather than trailing five
-/// decimal places of conversion error.
+/// The one function nearly every screen wants. Rounds first (see
+/// [displayWeightIn]), so a converted weight reads like a weight rather than
+/// trailing five decimal places of conversion error, while a half pound or a
+/// quarter kilo that was actually lifted reads as itself.
 String formatWeightUnit(
   double kilograms,
   WeightUnit unit, {
   AppLocalizations? l10n,
 }) {
-  return '${formatWeightIn(roundToLoadable(kilograms, unit), unit, l10n: l10n)} '
+  return '${formatWeight(displayWeightIn(kilograms, unit), l10n: l10n)} '
       '${unit.label}';
 }
 
