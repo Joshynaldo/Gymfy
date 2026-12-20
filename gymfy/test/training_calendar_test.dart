@@ -306,6 +306,13 @@ void main() {
               completedAt: Value(DateTime(2026, 10, 1, 0, 40)),
             ),
           );
+      await SessionRepository(db).logSet(
+        sessionId: id,
+        exerciseId: 'barbell_bench_press',
+        setNumber: 1,
+        weight: 100,
+        reps: 5,
+      );
       final repo = CalendarRepository(db);
 
       final september = await repo.watchMonth(DateTime(2026, 9)).first;
@@ -315,8 +322,27 @@ void main() {
       expect(october.single.id, id);
       expect(october.single.day, DateTime(2026, 10, 1));
       expect(october.single.length, const Duration(minutes: 70));
-      expect(october.single.sets, 0);
+      expect(october.single.sets, 1);
       expect(october.single.free, isTrue);
+    });
+
+    test('a workout finished with no sets is not a training day', () async {
+      await seedExercise();
+      await db
+          .into(db.workoutSessions)
+          .insert(
+            WorkoutSessionsCompanion.insert(
+              name: 'Started by mistake',
+              startedAt: Value(DateTime(2026, 10, 2, 18)),
+              completedAt: Value(DateTime(2026, 10, 2, 18, 1)),
+            ),
+          );
+
+      final october = await CalendarRepository(
+        db,
+      ).watchMonth(DateTime(2026, 10)).first;
+
+      expect(october, isEmpty);
     });
   });
 }

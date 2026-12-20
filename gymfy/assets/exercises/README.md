@@ -13,27 +13,33 @@ partial folder is a working state.
 
 ## What ships today
 
-About 1,270 animated WebPs, 128×128, ~18 KB each, **about 23 MB in total**:
-one for every built-in exercise. They come from
+301 animated WebPs, 360×360, ~60 KB each, **about 18 MB in total**: one for
+every built-in exercise. They come from
 [ExerciseGymGifsDB](https://github.com/JahelCuadrado/ExerciseGymGifsDB) and are
 fetched by `tool/sync_exercise_db.dart`, which also generates the exercise list
 and holds the provenance note. Credited on the Help screen.
 
-Upstream also has each loop as a 360px GIF, which is sharper but about 300 KB
-each, roughly 380 MB for the whole library. A local-first app has no server to
-stream from, so every byte here is paid by every user at install time. That's
-why the small previews were chosen.
+Upstream publishes each loop as a 360px GIF of about 300 KB, and as a 128px
+thumbnail. The thumbnails used to ship, for all ~1,270 upstream exercises, and
+looked soft on the detail screen, which draws the preview most of a screen
+wide. Now the library is an allow-list of about 300
+(`tool/exercise_library_keep.dart`), and the tool converts each GIF to a lossy
+WebP at quality 50, a fifth of the GIF's size. A local-first app has no server
+to stream from, so every byte here is paid by every user at install time.
 
 ## Refreshing
 
 ```bash
-dart run tool/sync_exercise_db.dart
+dart run tool/sync_exercise_db.dart --gif2webp=<path to gif2webp>
 ```
 
 Regenerates `lib/features/exercises/data/exercise_catalog_data.dart` and
-downloads any missing preview. `--force` downloads everything again;
-`--no-media` only regenerates the list. Previews whose exercise no longer
-exists are deleted.
+downloads any missing or smaller-than-360px preview. `gif2webp` is part of
+Google's libwebp tools (https://developers.google.com/speed/webp/download);
+the flag can be left out when it is on the PATH. `--force` downloads
+everything again; `--no-media` only regenerates the list; `--list-all` prints
+every id that could be added to the allow-list. Previews whose exercise no
+longer exists are deleted.
 
 `dart run tool/check_exercise_gifs.dart` reports coverage, total size, and any
 file whose name matches no exercise. That last case is the one worth catching:

@@ -30,12 +30,16 @@ Exercise _exercise(
   equipment: equipment,
 );
 
+/// A running-order entry. [slotFor] names the exercise its plan slot is for,
+/// when that is not [exercise] — the replacement after a one-off swap.
 SessionExerciseEntry _entry(
   Exercise exercise,
   int position, {
   int sets = 3,
   int reps = 8,
   bool planned = true,
+  int? group,
+  String? slotFor,
 }) => SessionExerciseEntry(
   row: SessionExercise(
     id: position + 1,
@@ -43,17 +47,19 @@ SessionExerciseEntry _entry(
     exerciseId: exercise.id,
     position: position,
     workoutExerciseId: planned ? position + 100 : null,
+    supersetGroup: group,
   ),
   exercise: exercise,
   planned: planned
       ? WorkoutExercise(
           id: position + 100,
           dayId: 1,
-          exerciseId: exercise.id,
+          exerciseId: slotFor ?? exercise.id,
           position: position,
           defaultSets: sets,
           defaultReps: reps,
           warmupSets: 0,
+          supersetGroup: group,
         )
       : null,
 );
@@ -125,6 +131,130 @@ void main() {
 
     test('is nothing in an empty workout', () {
       expect(currentSessionEntry(const [], const []), isNull);
+    });
+
+    test('skips what is left of an exercise swapped away', () {
+      // One set of bench, then the bench was taken: dip took over its slot
+      // and did the work. The bench's leftover asks for the 3 × 10 defaults,
+      // but nobody planned those.
+      final dip = _exercise('dip');
+      final order = [
+        _entry(bench, 0, planned: false),
+        _entry(dip, 1, slotFor: 'bench'),
+        _entry(row, 2),
+      ];
+      final sets = [_set('bench'), for (var i = 0; i < 3; i++) _set('dip')];
+
+      expect(currentSessionEntry(order, sets)?.exercise.id, 'row');
+    });
+  });
+
+  group('what counts as done', () {
+    final order = [_entry(bench, 0), _entry(row, 1)];
+    bool done(List<LoggedSet> sets) =>
+        isEntryDone(order.first, sets, order: order);
+
+    test('every planned working set logged', () {
+      expect(done([for (var i = 0; i < 3; i++) _set('bench')]), isTrue);
+      expect(done([for (var i = 0; i < 2; i++) _set('bench')]), isFalse);
+    });
+
+    test('a set past the plan is still done', () {
+      expect(done([for (var i = 0; i < 4; i++) _set('bench')]), isTrue);
+    });
+
+    test('warm-ups do not count towards it', () {
+      expect(
+        done([
+          for (var i = 0; i < 3; i++) _set('bench', type: SetType.warmup),
+          _set('bench'),
+          _set('bench'),
+        ]),
+        isFalse,
+      );
+    });
+
+    test('the leftover of a one-off swap is done, whatever it shows', () {
+      final dip = _exercise('dip');
+      final swapped = [
+        _entry(bench, 0, planned: false),
+        _entry(dip, 1, slotFor: 'bench'),
+      ];
+
+      expect(
+        isEntryDone(swapped.first, [_set('bench')], order: swapped),
+        isTrue,
+      );
+    });
+
+    test('but a lift added back after its swap is still to do', () {
+      // Swapped away before a single set, then added again at the end: that
+      // is a bench you mean to do.
+      final dip = _exercise('dip');
+      final order = [
+        _entry(dip, 0, slotFor: 'bench'),
+        _entry(row, 1),
+        _entry(bench, 2, planned: false),
+      ];
+
+      expect(isEntryDone(order.last, const [], order: order), isFalse);
+    });
+  });
+
+  group('after a working set', () {
+    ({bool rests, String? picked}) after(
+      List<SessionExerciseEntry> order,
+      String exerciseId, {
+      required int done,
+      String? picked,
+    }) => afterWorkingSet(
+      order.firstWhere((e) => e.exercise.id == exerciseId),
+      order: order,
+      workingDone: {exerciseId: done},
+      picked: picked,
+    );
+
+    final order = [_entry(bench, 0), _entry(row, 1)];
+
+    test('the set that finishes your pick hands the card back to the plan', () {
+      // The bench was busy, so you did the rows first. Once they are done,
+      // the card, the shade and the wrist go back to the bench rather than
+      // offering a fourth set of rows.
+      expect(after(order, 'row', done: 3, picked: 'row'), (
+        rests: true,
+        picked: null,
+      ));
+    });
+
+    test('a pick still short of its sets stays', () {
+      expect(after(order, 'row', done: 2, picked: 'row').picked, 'row');
+    });
+
+    test('an extra set on a finished exercise you picked keeps it', () {
+      // Tapping a done exercise to add a set is deliberate.
+      expect(after(order, 'row', done: 4, picked: 'row').picked, 'row');
+    });
+
+    test('a set of something else leaves the pick alone', () {
+      expect(after(order, 'bench', done: 3, picked: 'row').picked, 'row');
+    });
+
+    test('mid-superset the card goes to the partner, without rest', () {
+      final superset = [_entry(bench, 0, group: 1), _entry(row, 1, group: 1)];
+
+      expect(after(superset, 'bench', done: 1), (rests: false, picked: 'row'));
+    });
+
+    test('an extra set on a swapped-away leftover keeps it picked', () {
+      // Already done from its first set, so no set of it is the one that
+      // finishes it.
+      final dip = _exercise('dip');
+      final swapped = [
+        _entry(bench, 0, planned: false),
+        _entry(dip, 1, slotFor: 'bench'),
+      ];
+
+      expect(after(swapped, 'bench', done: 3, picked: 'bench').picked, 'bench');
     });
   });
 

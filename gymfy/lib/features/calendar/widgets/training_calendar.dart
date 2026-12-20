@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/accent_color.dart';
+import '../../../app/theme/app_theme.dart';
 import '../../../l10n/l10n.dart';
 import '../../../shared/data/week_start.dart';
 import '../../../shared/utils/dates.dart';
@@ -220,7 +221,7 @@ class _DayCell extends StatelessWidget {
     final l10n = context.l10n;
     final date = formatDate(day, l10n: l10n);
     final ink = trained
-        ? Colors.white
+        ? onAccent(accent)
         : future
         ? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.45)
         : theme.colorScheme.onSurface;

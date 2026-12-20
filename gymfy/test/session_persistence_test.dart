@@ -1,11 +1,14 @@
 // Verifies that logged workout data actually persists to (and reads back from)
 // the database, using an in-memory SQLite instance — no device needed.
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymfy/features/workout/data/session_repository.dart';
 import 'package:gymfy/features/workout/data/workout_repository.dart';
 import 'package:gymfy/shared/database/app_database.dart';
+import 'package:gymfy/shared/utils/dates.dart';
+import 'package:gymfy/shared/utils/session_length.dart';
 
 void main() {
   late AppDatabase db;
@@ -77,6 +80,64 @@ void main() {
 
     final after = await sessions.watchSession(sessionId).first;
     expect(after!.completedAt, isNotNull);
+  });
+
+  group('finishing a workout left open', () {
+    /// A session that started at [startedAt].
+    Future<int> startedAt(DateTime startedAt) => db
+        .into(db.workoutSessions)
+        .insert(
+          WorkoutSessionsCompanion.insert(
+            name: 'Push',
+            startedAt: Value(startedAt),
+          ),
+        );
+
+    test('a normal workout ends when Finish is tapped', () async {
+      final start = DateTime(2026, 9, 14, 18);
+      final now = start.add(const Duration(minutes: 90));
+      final id = await startedAt(start);
+
+      await sessions.completeSession(id, now: now);
+
+      final session = await sessions.watchSession(id).first;
+      expect(session!.completedAt, now);
+      expect(
+        sessionLength(session.startedAt, session.completedAt),
+        const Duration(minutes: 90),
+      );
+    });
+
+    test(
+      'overnight, it stays on the day it was trained, length unknown',
+      () async {
+        // Trained Monday evening, phone put away without tapping Finish,
+        // finished from Home on Tuesday. Stamping Tuesday would move the
+        // streak day and claim a 26-hour workout on the summary, the year
+        // grid and Health Connect.
+        final start = DateTime(2026, 9, 14, 18);
+        final now = start.add(const Duration(hours: 26));
+        final id = await startedAt(start);
+
+        await sessions.completeSession(id, now: now);
+
+        final session = await sessions.watchSession(id).first;
+        expect(session!.completedAt, isNotNull);
+        expect(dateOnly(session.completedAt!), dateOnly(start));
+        expect(sessionLength(session.startedAt, session.completedAt), isNull);
+      },
+    );
+
+    test('a long but believable workout keeps its end', () async {
+      final start = DateTime(2026, 9, 14, 18);
+      final now = start.add(maxWorkoutDuration);
+      final id = await startedAt(start);
+
+      await sessions.completeSession(id, now: now);
+
+      final session = await sessions.watchSession(id).first;
+      expect(session!.completedAt, now);
+    });
   });
 
   test('deleting a session cascades to its logged sets', () async {

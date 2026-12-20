@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/accent_color.dart';
+import '../../app/theme/app_theme.dart';
 import '../models/exercise.dart' show isBundledAsset;
 import '../utils/exercise_display.dart';
 import '../utils/exercise_preview.dart';
@@ -147,7 +148,7 @@ class _Fallback extends StatelessWidget {
       child: Icon(
         selected ? LucideIcons.check : exerciseIcon,
         size: size / 2,
-        color: selected ? Colors.white : accent,
+        color: selected ? onAccent(accent) : accent,
       ),
     );
   }

@@ -12,6 +12,8 @@ import '../../../shared/models/equipment.dart';
 import '../../../shared/models/muscle_ids.dart';
 import '../../../shared/utils/exercise_display.dart';
 import '../data/exercise_repository.dart';
+import '../widgets/custom_exercise_image.dart';
+import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_chip.dart';
 import '../../../shared/widgets/app_picker.dart';
 import '../../../shared/widgets/glass_app_bar.dart';
@@ -222,10 +224,16 @@ class _ExerciseFormScreenState extends ConsumerState<ExerciseFormScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      // The app's own button rather than a Material FAB, for more than looks:
+      // a FAB has no disabled appearance at all, so until a name and a muscle
+      // were filled in this was a bright button that silently did nothing.
+      // AppButton dims while it cannot be pressed.
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: AppButton(
+        label: widget.isEditing ? l10n.commonSave : l10n.commonCreate,
+        icon: LucideIcons.check,
+        expand: false,
         onPressed: _canSave && !_busy ? _save : null,
-        icon: const Icon(LucideIcons.check),
-        label: Text(widget.isEditing ? l10n.commonSave : l10n.commonCreate),
       ),
     );
   }
@@ -365,14 +373,16 @@ class _ImagePickerTile extends StatelessWidget {
     );
   }
 
+  /// Files go through [CustomExerciseImage], so a fresh camera shot is decoded
+  /// at screen size rather than at the tens of megapixels it was taken at.
   Widget? _preview() {
     if (pickedImage != null) {
-      return Image.file(pickedImage!, fit: BoxFit.contain);
+      return CustomExerciseImage(file: pickedImage!);
     }
     final path = storedPath;
     if (path == null) return null;
     return isBundledAsset(path)
         ? Image.asset(path, fit: BoxFit.contain)
-        : Image.file(File(path), fit: BoxFit.contain);
+        : CustomExerciseImage(file: File(path));
   }
 }

@@ -143,6 +143,8 @@
   },
   "notificationRestOverChannel": "Rest timer",
   "notificationRestOverChannelDescription": "Tells you when a rest between sets is over.",
+  "notificationRestOverNoVibrationChannel": "Rest timer (no vibration)",
+  "notificationRestOverNoVibrationChannelDescription": "Tells you when a rest between sets is over, without vibrating. Used while Vibrate is off in Gymfy's settings.",
 
   "settingsTitle": "Settings",
   "settingsSectionTheme": "Theme",
@@ -444,6 +446,13 @@
     }
   },
   "workoutStartWorkout": "Start workout",
+  "workoutResumeWorkout": "Resume {workout}",
+  "@workoutResumeWorkout": {
+    "description": "The day builder's start button while a workout is already running. workout is that workout's name.",
+    "placeholders": {
+      "workout": { "type": "String" }
+    }
+  },
   "workoutAddExercises": "Add exercises",
   "workoutPlannedSetsReps": "{sets, plural, other{{sets} sets}} × {reps} reps",
   "@workoutPlannedSetsReps": {
@@ -518,8 +527,28 @@
   },
   "workoutNotFound": "Workout not found.",
   "workoutFinish": "Finish",
+  "workoutKeepGoing": "Keep going",
+  "workoutDiscardEmptyTitle": "Discard this workout?",
+  "workoutDiscardEmptyMessage": "Nothing has been logged yet, so there is nothing to save.",
+  "workoutDiscard": "Discard",
+  "workoutFinishEarlyTitle": "Finish workout?",
+  "workoutFinishEarlyMessage": "{count, plural, =1{1 exercise still has planned sets left.} other{{count} exercises still have planned sets left.}}",
+  "@workoutFinishEarlyMessage": {
+    "description": "Asked when Finish is tapped before every planned set is logged. count is how many exercises are short.",
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
   "workoutAddExercise": "Add exercise",
   "workoutUpNext": "UP NEXT",
+  "workoutDoneCaps": "DONE",
+  "@workoutDoneCaps": {
+    "description": "Heading over the exercises already finished in a running workout, below Up next."
+  },
+  "workoutAllPlannedDone": "All planned sets done",
+  "@workoutAllPlannedDone": {
+    "description": "Shown at the foot of a running workout once every exercise has all its planned sets."
+  },
   "workoutReorder": "Reorder",
   "workoutSwapExercise": "Swap exercise",
   "workoutSwapExerciseSubtitle": "Do something else in its place",
@@ -1083,8 +1112,8 @@
   "programsSupersetNote": "Marked exercises are done back to back as a superset.",
   "programsBeginnerFullBodySummary": "One machine-and-dumbbell session, three times a week",
   "programsBeginnerFullBodyDescription": "A gentle first programme built on machines, cables and dumbbells, so there is no barbell technique to learn before you start. The same full-body session three times a week, with rep ranges: once you hit the top of the range on every set, add a little weight.",
-  "programsFullBody5x5Summary": "Two alternating barbell workouts, five sets of five",
-  "programsFullBody5x5Description": "A classic linear-progression programme for building a strength base on the big barbell lifts. Alternate workout A and workout B three days a week and add a small amount of weight each time you complete every rep. Simple, fast, and it works for months before it stops.",
+  "programsFullBody5x5Summary": "Two barbell workouts, five sets of five",
+  "programsFullBody5x5Description": "A classic linear-progression programme for building a strength base on the big barbell lifts. Workout A is scheduled for Monday and Friday and Workout B for Wednesday. To alternate them properly, every second week start Workout B on Monday and Friday and Workout A on Wednesday from the Workout tab. Add a small amount of weight each time you complete every rep. Simple, fast, and it works for months before it stops.",
   "programsUpperLowerSummary": "Four days, each muscle trained twice a week",
   "programsUpperLowerDescription": "Two upper-body and two lower-body days. Each opens with a heavy compound in a low rep range, then moves to higher-rep accessories, with arm and shoulder work paired as supersets to save time. A good next step once three full-body days stop being enough.",
   "programsPushPullLegsSummary": "Six days, the classic bodybuilding rotation",
@@ -1823,8 +1852,13 @@
   "progressExerciseRecords": "Personal records",
   "progressExerciseLongestHold": "Longest hold",
   "progressExerciseTopSetWeight": "Top-set weight",
+  "progressExerciseMostReps": "Most reps in a set",
+  "@progressExerciseMostReps": {
+    "description": "Chart title for a bodyweight exercise, which is charted in reps rather than weight."
+  },
   "progressExerciseLongestHoldCaption": "The longest single hold each session.",
   "progressExerciseTopSetCaption": "The heaviest set you did each session.",
+  "progressExerciseMostRepsCaption": "Your best set each session, at bodyweight.",
   "progressExerciseTrendHint": "Log this exercise in more sessions to see a trend line.",
   "progressOneRmTested": "Tested 1RM",
   "progressOneRmEstimated": "Estimated 1RM",
@@ -1859,6 +1893,10 @@
     }
   },
   "progressRecordHeaviest": "Heaviest",
+  "progressRecordMostReps": "Most reps",
+  "@progressRecordMostReps": {
+    "description": "Record tile for a bodyweight exercise, in place of the heaviest weight. Kept short: it shares a row with a second tile."
+  },
   "progressRecordMostTime": "Most time",
   "progressRecordBestVolume": "Best volume",
   "progressRecordInASession": "in a session • {date}",

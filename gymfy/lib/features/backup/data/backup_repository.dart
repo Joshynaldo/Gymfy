@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:clock/clock.dart';
@@ -140,6 +141,9 @@ class BackupRepository {
   /// all of them in memory at once. Written under a temporary name and renamed
   /// into place, so an app killed halfway leaves no file that looks like a
   /// good backup but isn't.
+  ///
+  /// Only the reading happens here; the zip itself is written in a background
+  /// isolate — see [_writeZipInBackground].
   Future<File> writeArchive(String path, {DateTime? now}) async {
     final payload = await snapshot(now: now);
     final dir = await _photos.ensureDir();
@@ -150,33 +154,74 @@ class BackupRepository {
     final images = _exerciseImageFiles(payload);
 
     final partial = '$path.part';
-    final encoder = ZipFileEncoder()..create(partial);
+    await _writeZipInBackground(
+      partial,
+      BackupPayload(
+        schemaVersion: payload.schemaVersion,
+        createdAt: payload.createdAt,
+        tables: payload.tables,
+        photos: present,
+        exerciseImages: images.keys.toList(),
+      ),
+      [
+        for (final name in present)
+          (path: '${dir.path}/$name', entry: '$backupPhotosPrefix$name'),
+        for (final MapEntry(key: name, value: file) in images.entries)
+          (path: file.path, entry: '$backupExerciseImagesPrefix$name'),
+      ],
+    );
+    return File(partial).rename(path);
+  }
+
+  /// Writes the zip at [path] in a background isolate, and waits for it.
+  ///
+  /// Everything slow about a backup happens in here: the whole database
+  /// encoded as JSON, then every photo checksummed and compressed. All of it
+  /// is synchronous, and on the app's own isolate the screen froze for as
+  /// long as it took — with nowhere to pause but between two files. An
+  /// automatic backup starts the moment a workout is finished, under the
+  /// summary screen's opening animation, and on the first launch of the week,
+  /// so the freeze landed on exactly the moments the app should feel smooth.
+  ///
+  /// Static, and handed nothing but plain data, on purpose: the closure given
+  /// to [Isolate.run] is copied into the new isolate with everything it
+  /// captures. One written inside an instance method could capture `this`,
+  /// and with it the open database, which cannot be sent — a failure that
+  /// would only show up when a backup ran.
+  static Future<void> _writeZipInBackground(
+    String path,
+    BackupPayload payload,
+    List<({String path, String entry})> files,
+  ) {
+    return Isolate.run(
+      () => _writeZip(path, payload, files),
+      debugName: 'backup',
+    );
+  }
+
+  /// The zip itself: `backup.json`, then each of [files] from its `path` on
+  /// disk under its `entry` name. Runs in the background isolate.
+  static Future<void> _writeZip(
+    String path,
+    BackupPayload payload,
+    List<({String path, String entry})> files,
+  ) async {
+    final encoder = ZipFileEncoder()..create(path);
     try {
       encoder.addArchiveFile(
-        ArchiveFile.string(
-          backupJsonEntry,
-          BackupPayload(
-            schemaVersion: payload.schemaVersion,
-            createdAt: payload.createdAt,
-            tables: payload.tables,
-            photos: present,
-            exerciseImages: images.keys.toList(),
-          ).encode(),
-        ),
+        ArchiveFile.string(backupJsonEntry, payload.encode()),
       );
-      for (final name in present) {
-        await encoder.addFile(
-          File('${dir.path}/$name'),
-          '$backupPhotosPrefix$name',
-        );
-      }
-      for (final MapEntry(key: name, value: file) in images.entries) {
-        await encoder.addFile(file, '$backupExerciseImagesPrefix$name');
+      for (final file in files) {
+        // Listed before the zip started, and the zip runs in the background:
+        // a picture replaced or removed meanwhile is simply not in this
+        // backup, rather than failing all of it. Restore already skips a
+        // listed name the archive does not hold.
+        if (!File(file.path).existsSync()) continue;
+        await encoder.addFile(File(file.path), file.entry);
       }
     } finally {
       await encoder.close();
     }
-    return File(partial).rename(path);
   }
 
   /// Builds a backup in memory, for the save dialog — which on Android takes

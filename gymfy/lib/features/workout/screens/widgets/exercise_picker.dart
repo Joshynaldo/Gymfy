@@ -7,6 +7,7 @@ import '../../../../shared/database/app_database.dart';
 import '../../../../shared/utils/exercise_display.dart';
 import '../../../../shared/utils/exercise_search.dart';
 import '../../../../shared/widgets/exercise_thumbnail.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
 import '../../../../shared/models/equipment.dart';
 import '../../../../shared/widgets/muscle_filter_bar.dart';
 import '../../../exercises/widgets/equipment_filter_sheet.dart';
@@ -27,11 +28,15 @@ Future<List<String>?> showExercisePicker(
   BuildContext context, {
   Set<String> exclude = const {},
 }) {
+  // Built once, outside the builder — see [_KeyboardInset] for why.
+  final content = _ExercisePickerSheet(exclude: exclude);
   return showModalBottomSheet<List<String>>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
-    builder: (context) => _ExercisePickerSheet(exclude: exclude),
+    // The shared shell paints the surface; see GlassSheet. The picker keeps
+    // its own header row, because the clear button lives in it.
+    backgroundColor: Colors.transparent,
+    builder: (context) => GlassSheet(child: _KeyboardInset(child: content)),
   );
 }
 
@@ -45,14 +50,43 @@ Future<String?> showSingleExercisePicker(
   required String title,
   Set<String> exclude = const {},
 }) async {
+  final content = _ExercisePickerSheet(exclude: exclude, singleTitle: title);
   final picked = await showModalBottomSheet<List<String>>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
-    builder: (context) =>
-        _ExercisePickerSheet(exclude: exclude, singleTitle: title),
+    backgroundColor: Colors.transparent,
+    builder: (context) => GlassSheet(child: _KeyboardInset(child: content)),
   );
   return picked?.first;
+}
+
+/// Sizes the picker and lifts it above the keyboard.
+///
+/// Split out of the picker itself so the keyboard sliding in or out does not
+/// rebuild the picker. That animation changes the insets on every frame, and
+/// the sheet's route runs its builder again each time; while the picker read
+/// the insets itself, every one of those frames re-filtered the whole library
+/// and rebuilt the chips and the visible rows, and the keyboard stuttered for
+/// its whole slide. Now only this padding changes: the picker is the same
+/// widget instance on every frame — built once, outside the builder — so
+/// Flutter skips it.
+class _KeyboardInset extends StatelessWidget {
+  const _KeyboardInset({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // Take up most of the screen so the list is comfortable to scroll, and sit
+    // above the keyboard when the search field is focused.
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.85,
+        child: child,
+      ),
+    );
+  }
 }
 
 class _ExercisePickerSheet extends ConsumerStatefulWidget {
@@ -84,164 +118,150 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
 
   bool get _single => widget.singleTitle != null;
 
+  /// The last search, kept so a rebuild that changes none of its inputs —
+  /// ticking a row is the common one — reuses the answer instead of filtering
+  /// the whole library again.
+  final _search = ExerciseSearchMemo();
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final exercisesAsync = ref.watch(exerciseListProvider);
 
-    // Take up most of the screen so the list is comfortable to scroll, and sit
-    // above the keyboard when the search field is focused.
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: SizedBox(
-        height: MediaQuery.of(context).size.height * 0.85,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.singleTitle ?? l10n.workoutAddExercises,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  if (_selected.isNotEmpty && !_single)
-                    TextButton(
-                      onPressed: () => setState(_selected.clear),
-                      child: Text(l10n.workoutPickerClear),
-                    ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: TextField(
-                textInputAction: TextInputAction.search,
-                onChanged: (value) => setState(() => _query = value),
-                decoration: InputDecoration(
-                  // Names the second thing it searches, which is otherwise
-                  // invisible: "chest" finding the bench press looks like magic
-                  // or a bug.
-                  hintText: l10n.exercisesSearchHint,
-                  prefixIcon: const Icon(LucideIcons.search),
-                  filled: true,
-                  isDense: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
+    // Sized and lifted above the keyboard by [_KeyboardInset], not here: see
+    // there for why this must not read the insets itself.
+    return Column(
+      children: [
+        Padding(
+          // The same inset and weight GlassSheet gives a title, so this
+          // header reads as the same kind of sheet as every other one.
+          padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.singleTitle ?? l10n.workoutAddExercises,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-            ),
-            Expanded(
-              child: exercisesAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (error, _) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      l10n.exercisesLoadFailed('$error'),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
+              if (_selected.isNotEmpty && !_single)
+                TextButton(
+                  onPressed: () => setState(_selected.clear),
+                  child: Text(l10n.workoutPickerClear),
                 ),
-                data: (library) {
-                  // Excluded ones never reach the filters either, so a muscle
-                  // chip can't offer a list made only of hidden exercises.
-                  final all = [
-                    for (final e in library)
-                      if (!widget.exclude.contains(e.id)) e,
-                  ];
-                  final filtered = all
-                      .where(
-                        (e) => matchesExerciseSearch(
-                          e,
-                          query: _query,
-                          muscleFilters: _muscleFilters,
-                          equipmentFilters: _equipmentFilters,
-                          l10n: l10n,
-                        ),
-                      )
-                      .toList();
-
-                  // The same faceting as the library: each bar offers what
-                  // survives the *other* filters, so nothing on screen leads
-                  // to an empty list.
-                  final options = filterOptionsFor(
-                    all,
-                    query: _query,
-                    muscleFilters: _muscleFilters,
-                    equipmentFilters: _equipmentFilters,
-                    l10n: l10n,
-                  );
-
-                  return Column(
-                    children: [
-                      MuscleFilterBar(
-                        muscles: options.muscles,
-                        selected: _muscleFilters,
-                        onToggle: _toggleMuscle,
-                        onClear: () => setState(_muscleFilters.clear),
-                        leading: options.equipment.length > 1
-                            ? EquipmentFilterButton(
-                                count: _equipmentFilters.length,
-                                onPressed: () => showEquipmentFilterSheet(
-                                  context: context,
-                                  available: options.equipment,
-                                  selected: _equipmentFilters,
-                                  onToggle: _toggleEquipment,
-                                  onClear: () =>
-                                      setState(_equipmentFilters.clear),
-                                ),
-                              )
-                            : null,
-                      ),
-                      const SizedBox(height: 4),
-                      Expanded(
-                        child: filtered.isEmpty
-                            ? Center(child: Text(l10n.workoutPickerNoMatches))
-                            : ListView.separated(
-                                itemCount: filtered.length,
-                                separatorBuilder: (_, _) =>
-                                    const Divider(height: 1),
-                                itemBuilder: (context, index) {
-                                  final exercise = filtered[index];
-                                  return _PickerTile(
-                                    exercise: exercise,
-                                    selected: _selected.contains(exercise.id),
-                                    onToggle: _single
-                                        ? () => Navigator.of(
-                                            context,
-                                          ).pop([exercise.id])
-                                        : () => _toggle(exercise.id),
-                                  );
-                                },
-                              ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-            // Single-pick mode closes on the tap itself, so it has nothing to
-            // confirm.
-            if (!_single)
-              _ConfirmBar(
-                count: _selected.length,
-                // Disabled rather than hidden while nothing is picked: a button
-                // that appears out of nowhere is easy to miss, and the sheet's
-                // height shouldn't jump on the first tap.
-                onConfirm: _selected.isEmpty
-                    ? null
-                    : () => Navigator.of(context).pop(_selected.toList()),
-              ),
-          ],
+            ],
+          ),
         ),
-      ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: TextField(
+            textInputAction: TextInputAction.search,
+            onChanged: (value) => setState(() => _query = value),
+            decoration: InputDecoration(
+              // Names the second thing it searches, which is otherwise
+              // invisible: "chest" finding the bench press looks like magic
+              // or a bug.
+              hintText: l10n.exercisesSearchHint,
+              prefixIcon: const Icon(LucideIcons.search),
+              filled: true,
+              isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: exercisesAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (error, _) => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  l10n.exercisesLoadFailed('$error'),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+            data: (library) {
+              // The same faceting as the library: each bar offers what
+              // survives the *other* filters, so nothing on screen leads
+              // to an empty list. Excluded ones never reach the filters
+              // either, so a muscle chip can't offer a list made only of
+              // hidden exercises.
+              final options = _search.search(
+                library,
+                query: _query,
+                muscleFilters: _muscleFilters,
+                equipmentFilters: _equipmentFilters,
+                exclude: widget.exclude,
+                l10n: l10n,
+              );
+              final filtered = options.matches;
+
+              return Column(
+                children: [
+                  MuscleFilterBar(
+                    muscles: options.muscles,
+                    selected: _muscleFilters,
+                    onToggle: _toggleMuscle,
+                    onClear: () => setState(_muscleFilters.clear),
+                    leading: options.equipment.length > 1
+                        ? EquipmentFilterButton(
+                            count: _equipmentFilters.length,
+                            onPressed: () => showEquipmentFilterSheet(
+                              context: context,
+                              available: options.equipment,
+                              selected: _equipmentFilters,
+                              onToggle: _toggleEquipment,
+                              onClear: () => setState(_equipmentFilters.clear),
+                            ),
+                          )
+                        : null,
+                  ),
+                  const SizedBox(height: 4),
+                  Expanded(
+                    child: filtered.isEmpty
+                        ? Center(child: Text(l10n.workoutPickerNoMatches))
+                        : ListView.separated(
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final exercise = filtered[index];
+                              return _PickerTile(
+                                exercise: exercise,
+                                selected: _selected.contains(exercise.id),
+                                onToggle: _single
+                                    ? () => Navigator.of(
+                                        context,
+                                      ).pop([exercise.id])
+                                    : () => _toggle(exercise.id),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        // Single-pick mode closes on the tap itself, so it has nothing to
+        // confirm.
+        if (!_single)
+          _ConfirmBar(
+            count: _selected.length,
+            // Disabled rather than hidden while nothing is picked: a button
+            // that appears out of nowhere is easy to miss, and the sheet's
+            // height shouldn't jump on the first tap.
+            onConfirm: _selected.isEmpty
+                ? null
+                : () => Navigator.of(context).pop(_selected.toList()),
+          ),
+      ],
     );
   }
 

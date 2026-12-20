@@ -6,6 +6,7 @@
 // fixture must put a row in every table, and the backup must hold every table
 // the database actually has on disk.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -456,6 +457,58 @@ void main() {
       await repo.restore(path);
 
       expect(await File('${photos.path}/$name').readAsBytes(), image);
+    });
+
+    test('are zipped without stalling the app while they are', () async {
+      // Automatic backups run the moment a workout is finished, under the
+      // summary screen's opening animation, and on the first launch of the
+      // week. Zipped on the app's own thread, every photo froze the screen
+      // for as long as it took to checksum and compress; the only pauses were
+      // between files. One oversized photo makes that one unbroken freeze, so
+      // it can be measured: a timer that should tick every few milliseconds
+      // falls silent for nearly the whole backup.
+      await populate(db);
+      await photos.create(recursive: true);
+      // Noise rather than a pattern, so it compresses as badly as a JPEG does.
+      final big = Uint8List(16 << 20);
+      var seed = 7;
+      for (var i = 0; i < big.length; i++) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        big[i] = seed >> 16;
+      }
+      await File('${photos.path}/$name').writeAsBytes(big);
+
+      final elapsed = Stopwatch()..start();
+      var lastTick = 0;
+      var longestGap = 0;
+      void tick() {
+        final now = elapsed.elapsedMilliseconds;
+        if (now - lastTick > longestGap) longestGap = now - lastTick;
+        lastTick = now;
+      }
+
+      final ticker = Timer.periodic(const Duration(milliseconds: 5), (_) {
+        tick();
+      });
+      final path = '${temp.path}/b.$backupFileExtension';
+      try {
+        await repo.writeArchive(path);
+      } finally {
+        ticker.cancel();
+      }
+      tick();
+      final took = elapsed.elapsedMilliseconds;
+
+      expect(
+        longestGap,
+        lessThan(took ~/ 2),
+        reason: 'the app sat frozen for ${longestGap}ms of a ${took}ms backup',
+      );
+      // And the archive is no different for being written elsewhere.
+      await photos.delete(recursive: true);
+      await wipe(db);
+      await repo.restore(path);
+      expect(await File('${photos.path}/$name').readAsBytes(), big);
     });
 
     test('a photo whose file is gone is listed nowhere', () async {

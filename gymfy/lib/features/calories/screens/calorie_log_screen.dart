@@ -7,6 +7,7 @@ import '../../../l10n/l10n.dart';
 import '../../../shared/database/app_database.dart';
 import '../../../shared/utils/dates.dart';
 import '../../../shared/utils/format.dart';
+import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/fade_slide_in.dart';
 import '../data/calorie_repository.dart';
@@ -81,10 +82,12 @@ class _CalorieLogScreenState extends ConsumerState<CalorieLogScreen> {
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: AppButton(
+        label: l10n.caloriesAddMeal,
+        icon: LucideIcons.plus,
+        expand: false,
         onPressed: _addMeal,
-        icon: const Icon(LucideIcons.plus),
-        label: Text(l10n.caloriesAddMeal),
       ),
     );
   }

@@ -41,7 +41,8 @@ class ActivityRepository {
 
   final AppDatabase _db;
 
-  /// Streams every completed session that could land on the grid ending [today].
+  /// Streams every completed session with at least one logged set that could
+  /// land on the grid ending [today].
   Stream<Map<DateTime, DayTraining>> watchMinutesByDay(DateTime today) =>
       _watchSince(activityGridStart(today));
 
@@ -52,8 +53,22 @@ class ActivityRepository {
 
   Stream<Map<DateTime, DayTraining>> _watchSince(DateTime? firstDay) {
     final query = _db.select(_db.workoutSessions)
-      ..where((t) => t.completedAt.isNotNull());
-    // A second `where` is ANDed with the first.
+      ..where((t) => t.completedAt.isNotNull())
+      // Only a session with something logged in it. One started by mistake
+      // and finished empty is not a trained day — the streak, the goals and
+      // the recap all say so, and a shaded square they disagree with would be
+      // the one figure on the tab that a stray tap on Start can move.
+      //
+      // `IN (SELECT …)` rather than a correlated `EXISTS`: logged_sets has no
+      // index on its session, so `EXISTS` would scan the sets again for every
+      // session on the grid, while SQLite runs this subquery once.
+      ..where(
+        (t) => t.id.isInQuery(
+          _db.selectOnly(_db.loggedSets)
+            ..addColumns([_db.loggedSets.sessionId]),
+        ),
+      );
+    // A further `where` is ANDed with the ones above.
     if (firstDay != null) {
       query.where((t) => t.completedAt.isBiggerOrEqualValue(firstDay));
     }
@@ -98,8 +113,10 @@ DateTime activityGridStart(DateTime today) {
 /// in forty seconds came out as zero and vanished from the grid entirely. That
 /// is exactly what a first workout on a fresh install looks like, which made
 /// the whole feature appear broken to anyone trying it for the first time.
-/// "Completed means trained" is also the rule the streak already uses, and the
-/// two disagreeing would be worse than either being wrong.
+/// "Completed with a set logged means trained" is also the rule the streak
+/// uses, and the two disagreeing would be worse than either being wrong. (The
+/// sessions arriving here are already only those — see
+/// [ActivityRepository].)
 ///
 /// A session with no known length is counted as a session rather than as a
 /// number of minutes. It still makes the day trained — the rule above does not

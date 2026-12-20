@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../l10n/l10n.dart';
 import '../../../workout/data/workout_repository.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
 import '../../../../shared/widgets/lucide_icons.dart';
 
 /// Asks which workout day some exercises should be added to, and returns the
@@ -13,57 +14,46 @@ import '../../../../shared/widgets/lucide_icons.dart';
 /// drill-down would be two taps to answer a question they could have answered
 /// in one.
 Future<int?> showAddToDaySheet(BuildContext context, {required int count}) {
-  return showModalBottomSheet<int>(
+  return showGlassSheet<int>(
     context: context,
-    isScrollControlled: true,
-    builder: (context) => _AddToDaySheet(count: count),
+    title: context.l10n.exercisesAddToDayTitle(count),
+    child: const _AddToDaySheet(),
   );
 }
 
+/// The sheet's body. Its title — which says how many exercises are being
+/// added, so the sheet confirms what is about to happen — is drawn by the
+/// shared [GlassSheet], like every other sheet's.
 class _AddToDaySheet extends ConsumerWidget {
-  const _AddToDaySheet({required this.count});
-
-  /// How many exercises are being added — shown in the title so the sheet
-  /// confirms what's about to happen.
-  final int count;
+  const _AddToDaySheet();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final daysAsync = ref.watch(allDaysProvider);
 
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.7,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                context.l10n.exercisesAddToDayTitle(count),
-                style: theme.textTheme.titleLarge,
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.7,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: daysAsync.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()),
               ),
-            ),
-            Flexible(
-              child: daysAsync.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-                error: (error, _) => Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(context.l10n.workoutSplitsLoadFailed('$error')),
-                ),
-                data: (days) =>
-                    days.isEmpty ? const _NoDays() : _DayList(days: days),
+              error: (error, _) => Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(context.l10n.workoutSplitsLoadFailed('$error')),
               ),
+              data: (days) =>
+                  days.isEmpty ? const _NoDays() : _DayList(days: days),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

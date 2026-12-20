@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/accent_color.dart';
+import '../../../app/theme/app_theme.dart';
 import '../../../l10n/l10n.dart';
 import '../../../shared/models/equipment.dart';
 import '../../../app/theme/glass.dart';
@@ -96,11 +97,7 @@ class EquipmentFilterButton extends ConsumerWidget {
                   // Against the accent, which is a light colour on several
                   // themes — white on yellow would be unreadable at badge
                   // size.
-                  textColor:
-                      ThemeData.estimateBrightnessForColor(accent) ==
-                          Brightness.dark
-                      ? Colors.white
-                      : Colors.black,
+                  textColor: onAccent(accent),
                   child: Icon(
                     active ? LucideIcons.funnel : LucideIcons.funnel,
                     size: 19,

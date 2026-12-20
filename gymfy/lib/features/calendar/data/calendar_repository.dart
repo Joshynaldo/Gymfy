@@ -35,9 +35,9 @@ class CalendarRepository {
   /// Every workout finished in the month starting [month], oldest first, with
   /// how many sets each one logged.
   ///
-  /// Any finished session counts, with or without sets, matching the year
-  /// grid beside it: "completed means trained" is the rule the streak uses
-  /// too, and a day the grid shades must not be blank here.
+  /// Only a finished session with a logged set counts, matching the year grid
+  /// beside it and the streak: a workout finished with nothing in it was not
+  /// a training day, and a day the grid leaves blank must not be marked here.
   Stream<List<CalendarSession>> watchMonth(DateTime month) {
     final start = DateTime(month.year, month.month);
     final end = DateTime(month.year, month.month + 1);
@@ -69,15 +69,16 @@ class CalendarRepository {
       }
       return [
         for (final session in sessions.values)
-          (
-            id: session.id,
-            name: session.name,
-            day: dateOnly(session.completedAt!),
-            finishedAt: session.completedAt!,
-            length: sessionLength(session.startedAt, session.completedAt),
-            sets: sets[session.id] ?? 0,
-            free: session.dayId == null,
-          ),
+          if ((sets[session.id] ?? 0) > 0)
+            (
+              id: session.id,
+              name: session.name,
+              day: dateOnly(session.completedAt!),
+              finishedAt: session.completedAt!,
+              length: sessionLength(session.startedAt, session.completedAt),
+              sets: sets[session.id] ?? 0,
+              free: session.dayId == null,
+            ),
       ];
     });
   }

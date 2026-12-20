@@ -4,6 +4,12 @@
 //   dart run tool/sync_exercise_db.dart              # catalogue + previews
 //   dart run tool/sync_exercise_db.dart --no-media   # catalogue only
 //   dart run tool/sync_exercise_db.dart --force      # re-download previews
+//   dart run tool/sync_exercise_db.dart --list-all   # every importable id
+//
+// Previews are converted with libwebp's `gif2webp`. It has to be on the PATH,
+// or named with --gif2webp=<path to gif2webp.exe>. Google publishes it
+// prebuilt for every desktop OS:
+// https://developers.google.com/speed/webp/download
 //
 // It is a dev tool, not part of the app; nothing imports it. Its output is
 // `lib/features/exercises/data/exercise_catalog_data.dart`, which is checked
@@ -18,8 +24,9 @@
 // upstream entry, so that entry is not imported a second time and its preview
 // is saved under the curated id.
 //
-// Everything else upstream becomes a generated entry, except stretches. The
-// upstream data is mapped onto the app's model by rules, not by hand:
+// Of everything else upstream, only the ids in `exercise_library_keep.dart`
+// ship. That file says why. Stretches are never imported. The upstream data
+// is mapped onto the app's model by rules, not by hand:
 //
 //   * muscles — the upstream primary muscle, then its secondary muscles, each
 //     translated to a [MuscleId]. `delts` is split into front, side and rear
@@ -55,11 +62,29 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'exercise_library_keep.dart';
+
 /// jsDelivr mirror of the upstream repository.
 const _base =
     'https://cdn.jsdelivr.net/gh/JahelCuadrado/ExerciseGymGifsDB@main';
 
+/// GitHub's own host for the same files. jsDelivr refuses a file it has not
+/// cached yet once a repository is past its 50 MB package limit, which this
+/// one is, so previews fall back to here.
+const _raw =
+    'https://raw.githubusercontent.com/JahelCuadrado/ExerciseGymGifsDB/main';
+
 const _dest = 'assets/exercises';
+
+/// Edge length, in pixels, of the animations upstream publishes and of what
+/// ships. The detail screen draws its preview most of a screen wide, so the
+/// 128px thumbnails upstream also offers came out soft and stepped there.
+const _previewSize = 360;
+
+/// libwebp's lossy quality for the previews. About 60 KB a loop. Higher
+/// settings cost a quarter more bytes or so for no difference you can see at
+/// the size the detail screen draws them.
+const _previewQuality = 50;
 const _output = 'lib/features/exercises/data/exercise_catalog_data.dart';
 
 /// Curated exercise id -> upstream id (`<muscle folder>/<slug>`).
@@ -317,6 +342,13 @@ String _dartString(String s) =>
 Future<void> main(List<String> args) async {
   final noMedia = args.contains('--no-media');
   final force = args.contains('--force');
+  final listAll = args.contains('--list-all');
+  final gif2webp = args
+      .firstWhere(
+        (a) => a.startsWith('--gif2webp='),
+        orElse: () => '--gif2webp=gif2webp',
+      )
+      .substring('--gif2webp='.length);
 
   if (!Directory(_dest).existsSync()) {
     stderr.writeln('No $_dest directory — run this from the package root.');
@@ -419,11 +451,36 @@ Future<void> main(List<String> args) async {
         row['equipment'] as String;
   }
 
+  // Everything above runs over the whole upstream list, filtered or not, so
+  // an id here never depends on which other entries the allow-list keeps.
+  if (listAll) {
+    entries.sort((a, b) => a.id.compareTo(b.id));
+    for (final e in entries) {
+      stdout.writeln('${e.id.padRight(64)} ${e.name}');
+    }
+    client.close();
+    return;
+  }
+
+  final unknown = libraryKeep.difference({for (final e in entries) e.id});
+  if (unknown.isNotEmpty) {
+    stderr.writeln(
+      'exercise_library_keep.dart names ids that match nothing upstream: '
+      '${unknown.join(', ')}. Run with --list-all to see the current ids.',
+    );
+    exitCode = 1;
+    client.close();
+    return;
+  }
+  final importable = entries.length;
+  entries.retainWhere((e) => libraryKeep.contains(e.id));
+
   entries.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   _writeCatalog(entries);
   stdout.writeln(
     'Wrote ${entries.length} exercises to $_output '
-    '($skippedStretches stretches and $skippedDuplicates duplicates left out).',
+    '(${importable - entries.length} not on the allow-list, '
+    '$skippedStretches stretches and $skippedDuplicates duplicates left out).',
   );
 
   if (!noMedia) {
@@ -431,7 +488,7 @@ Future<void> main(List<String> args) async {
       ..._curated,
       for (final e in entries) e.id: e.upstream,
     };
-    await _downloadPreviews(client, sources, force: force);
+    await _downloadPreviews(client, sources, force: force, gif2webp: gif2webp);
   }
   client.close();
 }
@@ -472,33 +529,74 @@ void _writeCatalog(List<_Entry> entries) {
   File(_output).writeAsStringSync(out.toString());
 }
 
-/// Saves each upstream 128px animated WebP as `<id>.webp`, and removes an
-/// older `<id>.gif` so only one file per exercise ships.
+/// Saves each upstream 360px GIF as a lossy animated WebP, `<id>.webp`, and
+/// removes an older `<id>.gif` so only one file per exercise ships.
+///
+/// The GIFs are about 300 KB a loop, five times what the same loop costs as
+/// a WebP. A file already here is kept unless it is smaller than
+/// [_previewSize], so a run after a size change replaces exactly the old ones.
 Future<void> _downloadPreviews(
   HttpClient client,
   Map<String, String> sources, {
   required bool force,
+  required String gif2webp,
 }) async {
+  try {
+    await Process.run(gif2webp, ['-version']);
+  } on ProcessException {
+    stderr.writeln(
+      'Could not run "$gif2webp". Install libwebp and pass '
+      '--gif2webp=<path to gif2webp>, or use --no-media.',
+    );
+    exitCode = 1;
+    return;
+  }
+
   var written = 0, skipped = 0, failed = 0, bytes = 0;
   final pending = sources.entries.toList();
+  final scratch = Directory.systemTemp.createTempSync('gymfy_previews');
 
   Future<void> worker() async {
     while (pending.isNotEmpty) {
       final entry = pending.removeLast();
       final target = File('$_dest/${entry.key}.webp');
       final oldGif = File('$_dest/${entry.key}.gif');
-      if (target.existsSync() && !force) {
+      if (target.existsSync() &&
+          !force &&
+          _canvasWidth(target) >= _previewSize) {
         if (oldGif.existsSync()) oldGif.deleteSync();
         skipped++;
         continue;
       }
       try {
-        final data = await _get(client, '$_base/${entry.value}.thumb.webp');
-        // Written only once the whole body has arrived: a half-downloaded
-        // file would be skipped as "already present" on the next run.
-        target.writeAsBytesSync(data);
+        final gif = File('${scratch.path}/${entry.key}.gif')
+          ..writeAsBytesSync(await _getMedia(client, '${entry.value}.gif'));
+        // Converted to a side file and only then moved into place: a half
+        // written preview would be kept as "already present" on the next run.
+        final part = File('${scratch.path}/${entry.key}.webp');
+        final result = await Process.run(gif2webp, [
+          '-lossy',
+          '-q',
+          '$_previewQuality',
+          '-m',
+          '6',
+          '-quiet',
+          gif.path,
+          '-o',
+          part.path,
+        ]);
+        if (result.exitCode != 0) {
+          throw ProcessException(
+            gif2webp,
+            const [],
+            '${result.stderr}',
+            result.exitCode,
+          );
+        }
+        if (target.existsSync()) target.deleteSync();
+        part.copySync(target.path);
         if (oldGif.existsSync()) oldGif.deleteSync();
-        bytes += data.length;
+        bytes += target.lengthSync();
         written++;
         stdout.write('\r  ${written + skipped} / ${sources.length}   ');
       } catch (error) {
@@ -509,6 +607,7 @@ Future<void> _downloadPreviews(
   }
 
   await Future.wait(List.generate(8, (_) => worker()));
+  scratch.deleteSync(recursive: true);
 
   // Previews for ids that no longer exist would ship as dead weight.
   final valid = sources.keys.toSet();
@@ -528,6 +627,30 @@ Future<void> _downloadPreviews(
     '$skipped already present, $failed failed, $removed stale files removed.',
   );
   if (failed > 0) exitCode = 1;
+}
+
+/// Canvas width of an animated WebP, read from its VP8X header, or 0 for
+/// anything else.
+int _canvasWidth(File file) {
+  final head = file.openSync();
+  try {
+    final bytes = head.readSync(30);
+    if (bytes.length < 30 || ascii.decode(bytes.sublist(12, 16)) != 'VP8X') {
+      return 0;
+    }
+    return 1 + (bytes[24] | bytes[25] << 8 | bytes[26] << 16);
+  } finally {
+    head.closeSync();
+  }
+}
+
+/// [path] from jsDelivr, or from GitHub when jsDelivr refuses it.
+Future<List<int>> _getMedia(HttpClient client, String path) async {
+  try {
+    return await _get(client, '$_base/$path');
+  } on HttpException {
+    return _get(client, '$_raw/$path');
+  }
 }
 
 Future<List<int>> _get(HttpClient client, String url) async {

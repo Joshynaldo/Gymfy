@@ -9,6 +9,7 @@ import 'package:gymfy/features/exercises/data/exercise_repository.dart';
 import 'package:gymfy/features/workout/screens/widgets/exercise_picker.dart';
 import 'package:gymfy/shared/database/app_database.dart';
 import 'package:gymfy/shared/widgets/exercise_thumbnail.dart';
+import 'package:gymfy/shared/widgets/muscle_filter_bar.dart';
 
 import 'support/default_accent.dart';
 import 'package:gymfy/shared/widgets/lucide_icons.dart';
@@ -203,6 +204,48 @@ void main() {
     // is, so the picture gets out of the way entirely.
     expect(find.byIcon(LucideIcons.check), findsOneWidget);
     expect(find.byType(Image), findsNothing);
+  });
+
+  testWidgets('the keyboard sliding in does not rebuild the picker', (
+    tester,
+  ) async {
+    await _openPicker(tester);
+    await tester.enterText(find.byType(TextField), 'press');
+    await tester.pumpAndSettle();
+    final before = tester.widget<MuscleFilterBar>(find.byType(MuscleFilterBar));
+
+    // One frame of the keyboard animation. The insets change on every frame
+    // of it, and each rebuild of the picker re-filtered the whole library —
+    // over a thousand exercises — which is what made the slide stutter.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    addTearDown(tester.view.reset);
+    await tester.pump();
+
+    // The same widget instance means the picker's build did not run at all.
+    expect(
+      identical(
+        tester.widget<MuscleFilterBar>(find.byType(MuscleFilterBar)),
+        before,
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets('it still sits above the keyboard', (tester) async {
+    await _openPicker(tester);
+
+    // 900 physical pixels at the test view's 3x is 300 logical.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
+
+    final screenHeight =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    final confirm = find.widgetWithText(FilledButton, 'Add');
+    expect(
+      tester.getBottomLeft(confirm).dy,
+      lessThanOrEqualTo(screenHeight - 300),
+    );
   });
 
   testWidgets('dismissing returns null rather than an empty list', (

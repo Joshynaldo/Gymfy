@@ -1,8 +1,8 @@
 // The Home tab's recap: bucketing a training log into week / month / year, and
-// counting personal records.
+// counting the personal records set inside each.
 //
-// Pure functions, no database — the bucket boundaries and the PR walk are where
-// the bugs would hide, and both are easier to pin down with hand-built sets.
+// Pure functions, no database — the bucket boundaries are where the bugs would
+// hide, and they are easier to pin down with hand-built sets.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymfy/features/home/data/recap.dart';
@@ -229,81 +229,53 @@ void main() {
     });
   });
 
-  group('personal records', () {
-    test('a heavier set than ever before is a record', () {
-      final records = personalRecordDates([
-        set(date: DateTime(2026, 7, 20), weight: 100),
-        set(date: DateTime(2026, 7, 24), weight: 105),
-      ]);
+  // Which sets are records is decided once, in personal_records.dart, for the
+  // workout summary, the reviews and this recap alike (recap_repository_test
+  // checks the recap against a real log). All the recap does is add up that
+  // walk's per-day counts over its own buckets.
+  group('recordsInPeriod', () {
+    test('adds up the records set inside the period', () {
+      final count = recordsInPeriod({
+        DateTime(2026, 7, 20): 2,
+        DateTime(2026, 7, 24): 1, // today
+      }, summarise([]));
 
-      expect(records[DateTime(2026, 7, 24)], 1);
+      expect(count, 3);
     });
 
-    test('the first ever set of an exercise is not a record', () {
-      // Otherwise trying a new machine would read as a personal best.
-      final records = personalRecordDates([set(date: today, weight: 100)]);
+    test('leaves out records from before the period', () {
+      final count = recordsInPeriod({
+        DateTime(2026, 1, 12): 4, // long ago
+        DateTime(2026, 7, 17): 1, // the day before the week starts
+        DateTime(2026, 7, 18): 1, // the week's first day
+      }, summarise([]));
 
-      expect(records, isEmpty);
+      expect(count, 1);
     });
 
-    test('matching your best is not beating it', () {
-      final records = personalRecordDates([
-        set(date: DateTime(2026, 7, 20), weight: 100),
-        set(date: DateTime(2026, 7, 24), weight: 100),
-      ]);
+    test('a longer period reaches further back', () {
+      final records = {
+        DateTime(2026, 6, 25): 1, // in the month's first block
+        DateTime(2026, 1, 12): 2, // in the year
+        DateTime(2025, 7, 1): 5, // before the year
+      };
 
-      expect(records, isEmpty);
+      expect(recordsInPeriod(records, summarise([])), 0);
+      expect(
+        recordsInPeriod(records, summarise([], period: RecapPeriod.month)),
+        1,
+      );
+      expect(
+        recordsInPeriod(records, summarise([], period: RecapPeriod.year)),
+        3,
+      );
     });
 
-    test('a lighter set afterwards is not a record', () {
-      final records = personalRecordDates([
-        set(date: DateTime(2026, 7, 20), weight: 100),
-        set(date: DateTime(2026, 7, 24), weight: 90),
-      ]);
-
-      expect(records, isEmpty);
-    });
-
-    test('records are tracked per exercise', () {
-      final records = personalRecordDates([
-        set(date: DateTime(2026, 7, 20), exercise: 'bench', weight: 100),
-        set(date: DateTime(2026, 7, 24), exercise: 'squat', weight: 60),
-        set(date: DateTime(2026, 7, 24), exercise: 'squat', weight: 70),
-      ]);
-
-      // The squat PR stands even though it's lighter than the bench.
-      expect(records[DateTime(2026, 7, 24)], 1);
-    });
-
-    test('bodyweight sets set no records', () {
-      // There is no weight to beat, so every rep count would look like a PR.
-      final records = personalRecordDates([
-        set(date: DateTime(2026, 7, 20), weight: 0, reps: 10),
-        set(date: DateTime(2026, 7, 24), weight: 0, reps: 15),
-      ]);
-
-      expect(records, isEmpty);
-    });
-
-    test('the walk covers history outside the period', () {
-      // Whether today's 100 kg is a record depends on a lift from months ago,
-      // so the window has to be applied after the walk, not in the query.
-      final recap = summarise([
-        set(date: DateTime(2026, 1, 5), weight: 120),
-        set(date: today, weight: 100),
-      ]);
-
-      expect(recap.personalRecords, 0);
-    });
-
-    test('only records inside the period are counted', () {
-      final recap = summarise([
-        set(date: DateTime(2026, 1, 5), weight: 100),
-        set(date: DateTime(2026, 1, 12), weight: 110), // a PR, but long ago
-        set(date: today, weight: 120), // a PR, today
-      ]);
-
-      expect(recap.personalRecords, 1);
+    test('no records is zero', () {
+      expect(
+        recordsInPeriod(const {}, summarise([], period: RecapPeriod.year)),
+        0,
+      );
     });
   });
 

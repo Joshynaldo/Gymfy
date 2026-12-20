@@ -151,7 +151,7 @@ final class WearCommandsProvider extends $NotifierProvider<WearCommands, void> {
   }
 }
 
-String _$wearCommandsHash() => r'e3ce53dbd2614802cfcf3f9b741904fccf72cfcc';
+String _$wearCommandsHash() => r'080cb3d52ce10d19ae3cf5ef11ab21e3970f613b';
 
 /// Acts on the commands the watch sends back — and the buttons on the
 /// ongoing workout notification, which arrive through the same door.

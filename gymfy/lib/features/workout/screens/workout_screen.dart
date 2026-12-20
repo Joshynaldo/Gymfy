@@ -16,6 +16,7 @@ import 'split_list_screen.dart' show createSplit;
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/glass_app_bar.dart';
 import '../../../shared/widgets/glass_scaffold.dart';
+import '../../../shared/widgets/glass_sheet.dart';
 import '../../../shared/widgets/lucide_icons.dart';
 
 /// The Workout tab: the split you're actually following, with its days on first
@@ -160,10 +161,10 @@ Future<void> _openSwitcher(
   List<Split> splits,
   int? activeId,
 ) async {
-  final choice = await showModalBottomSheet<_SwitcherChoice>(
+  final choice = await showGlassSheet<_SwitcherChoice>(
     context: context,
-    showDragHandle: true,
-    builder: (context) => _SwitcherSheet(splits: splits, activeId: activeId),
+    title: context.l10n.workoutSwitcherTitle,
+    child: _SwitcherSheet(splits: splits, activeId: activeId),
   );
   if (choice == null || !context.mounted) return;
 
@@ -214,68 +215,59 @@ class _SwitcherSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final accent = ref.watch(accentColorProvider);
 
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text(
-              context.l10n.workoutSwitcherTitle,
-              style: theme.textTheme.titleLarge,
-            ),
-          ),
-          // Bounded so a long list scrolls inside the sheet instead of pushing
-          // the two actions below off the screen.
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final split in splits)
-                  ListTile(
-                    leading: Icon(
-                      split.id == activeId
-                          ? LucideIcons.circleDot
-                          : LucideIcons.circle,
-                      color: split.id == activeId ? accent : null,
-                    ),
-                    title: Text(split.name),
-                    // Tapping the active one is a no-op, so it closes without
-                    // a pointless write.
-                    onTap: () => Navigator.of(context).pop(
-                      split.id == activeId
-                          ? null
-                          : _SwitcherChoice.activate(split.id),
-                    ),
+    // The title and the surface are the shared GlassSheet's.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Bounded so a long list scrolls inside the sheet instead of pushing
+        // the two actions below off the screen.
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final split in splits)
+                ListTile(
+                  leading: Icon(
+                    split.id == activeId
+                        ? LucideIcons.circleDot
+                        : LucideIcons.circle,
+                    color: split.id == activeId ? accent : null,
                   ),
-              ],
-            ),
+                  title: Text(split.name),
+                  // Tapping the active one is a no-op, so it closes without
+                  // a pointless write.
+                  onTap: () => Navigator.of(context).pop(
+                    split.id == activeId
+                        ? null
+                        : _SwitcherChoice.activate(split.id),
+                  ),
+                ),
+            ],
           ),
-          const Divider(height: 1),
-          ListTile(
-            leading: const Icon(LucideIcons.plus),
-            title: Text(context.l10n.workoutNewSplit),
-            onTap: () =>
-                Navigator.of(context).pop(const _SwitcherChoice.create()),
-          ),
-          ListTile(
-            leading: const Icon(LucideIcons.notebookText),
-            title: Text(context.l10n.workoutBrowsePrograms),
-            onTap: () =>
-                Navigator.of(context).pop(const _SwitcherChoice.programs()),
-          ),
-          ListTile(
-            leading: const Icon(LucideIcons.slidersHorizontal),
-            title: Text(context.l10n.workoutManageSplits),
-            onTap: () =>
-                Navigator.of(context).pop(const _SwitcherChoice.manage()),
-          ),
-        ],
-      ),
+        ),
+        const Divider(height: 1),
+        ListTile(
+          leading: const Icon(LucideIcons.plus),
+          title: Text(context.l10n.workoutNewSplit),
+          onTap: () =>
+              Navigator.of(context).pop(const _SwitcherChoice.create()),
+        ),
+        ListTile(
+          leading: const Icon(LucideIcons.notebookText),
+          title: Text(context.l10n.workoutBrowsePrograms),
+          onTap: () =>
+              Navigator.of(context).pop(const _SwitcherChoice.programs()),
+        ),
+        ListTile(
+          leading: const Icon(LucideIcons.slidersHorizontal),
+          title: Text(context.l10n.workoutManageSplits),
+          onTap: () =>
+              Navigator.of(context).pop(const _SwitcherChoice.manage()),
+        ),
+      ],
     );
   }
 }

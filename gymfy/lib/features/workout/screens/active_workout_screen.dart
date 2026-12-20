@@ -19,6 +19,7 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_picker.dart';
 import '../../../shared/widgets/fade_slide_in.dart';
 import '../../../shared/widgets/glass_app_bar.dart';
+import '../../../shared/widgets/glass_dialog.dart';
 import '../../../shared/widgets/glass_scaffold.dart';
 import '../../../shared/widgets/pressable.dart';
 import '../../exercises/screens/exercise_detail_screen.dart';
@@ -76,6 +77,12 @@ class ActiveWorkoutScreen extends ConsumerWidget {
       ),
       data: (session) {
         if (session == null) {
+          // A workout discarded from this screen is deleted while the screen
+          // is still animating out; say nothing rather than flash "not found"
+          // at someone who has just left it.
+          if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+            return const SizedBox.shrink();
+          }
           return GlassScaffold(
             appBar: GlassAppBar(),
             body: (context) =>
@@ -251,7 +258,7 @@ class _ActiveWorkoutViewState extends ConsumerState<_ActiveWorkoutView> {
                           ),
                         ),
                       ),
-                    ..._upNext(planned, current, setsByExercise),
+                    ..._upNext(planned, current, sets, setsByExercise),
                     const SizedBox(height: 16),
                     // At the foot of the list, where you look once the plan
                     // runs out — and the only control a free workout starts
@@ -332,75 +339,124 @@ class _ActiveWorkoutViewState extends ConsumerState<_ActiveWorkoutView> {
     return const [];
   }
 
-  /// Everything but the card, in running order. A superset's members are
-  /// drawn as one group, so you can see what is done back to back before you
-  /// get there.
+  /// Everything but the card, in running order: what is still to do under
+  /// "Up next", then what is already done, under its own label.
+  ///
+  /// A superset's members are drawn as one group, so you can see what is done
+  /// back to back before you get there. A finished exercise is not "next" —
+  /// listing it there, dots full, sent you reading past work you had already
+  /// done to find what was left — but it stays on screen, quieter and one tap
+  /// away, because adding a set or fixing one is still something you do.
+  ///
+  /// Ends with a line saying so once every exercise is done, including the
+  /// one on the card.
   List<Widget> _upNext(
     List<SessionExerciseEntry> planned,
     SessionExerciseEntry? current,
+    List<LoggedSet> sets,
     Map<String, List<LoggedSet>> setsByExercise,
   ) {
-    if (planned.length < 2) return const [];
+    bool isDone(SessionExerciseEntry e) => isEntryDone(e, sets, order: planned);
 
-    Widget row(SessionExerciseEntry entry) => _UpNextRow(
+    final allDone = [
+      // Only where something was planned: a free workout has no plan to be
+      // done with, and its 3-set stand-in is a suggestion, not a target.
+      if (planned.any((e) => e.planned != null) && planned.every(isDone)) ...[
+        const SizedBox(height: 24),
+        _AllDoneLine(text: context.l10n.workoutAllPlannedDone),
+      ],
+    ];
+    if (planned.length < 2) return allDone;
+
+    Widget row(SessionExerciseEntry entry, {bool done = false}) => _UpNextRow(
       planned: entry,
       loggedSets: setsByExercise[entry.exercise.id] ?? const [],
+      done: done,
       onTap: () => _pick(entry.exercise.id),
     );
 
-    // One block's rows, minus whatever is on the card. A superset keeps its
-    // grouping even with one member showing, so it still reads as "next, and
-    // straight after the card".
-    List<Widget> rows(List<SessionExerciseEntry> block) {
-      final rest = [
-        for (final e in block)
-          if (e != current) e,
-      ];
-      if (rest.isEmpty) return const [];
-      if (block.length == 1) return [row(rest.single)];
-      return [
-        _SupersetGroup(children: [for (final e in rest) row(e)]),
-      ];
+    // Each block's rows still to do, minus whatever is on the card. A
+    // superset keeps its grouping even with one member showing, so it still
+    // reads as "next, and straight after the card". Finished members leave
+    // the group for the done list, in running order.
+    final toDo = <Widget>[];
+    final finished = <SessionExerciseEntry>[];
+    for (final block in supersetBlocks(planned, (e) => e.supersetGroup)) {
+      final rest = <SessionExerciseEntry>[];
+      for (final e in block) {
+        if (e == current) continue;
+        if (isDone(e)) {
+          finished.add(e);
+        } else {
+          rest.add(e);
+        }
+      }
+      if (rest.isEmpty) continue;
+      toDo.add(
+        block.length == 1
+            ? row(rest.single)
+            : _SupersetGroup(children: [for (final e in rest) row(e)]),
+      );
     }
 
-    return [
-      const SizedBox(height: 28),
-      Row(
-        children: [
-          Expanded(child: _SectionLabel(context.l10n.workoutUpNext)),
-          // Beside the list it changes. Tucked behind a menu it would be
-          // undiscoverable; in the app bar it would crowd Finish.
-          TextButton.icon(
-            onPressed: () => reorderSessionExercises(
-              context,
-              ref,
-              sessionId: widget.session.id,
-              entries: planned,
-            ),
-            icon: const Icon(LucideIcons.arrowUpDown, size: 18),
-            label: Text(context.l10n.workoutReorder),
+    // The heading of whichever list comes first carries the reorder button.
+    // Beside the list it changes: tucked behind a menu it would be
+    // undiscoverable, and in the app bar it would crowd Finish.
+    Widget heading(String label) => Row(
+      children: [
+        Expanded(child: _SectionLabel(label)),
+        TextButton.icon(
+          onPressed: () => reorderSessionExercises(
+            context,
+            ref,
+            sessionId: widget.session.id,
+            entries: planned,
           ),
+          icon: const Icon(LucideIcons.arrowUpDown, size: 18),
+          label: Text(context.l10n.workoutReorder),
+        ),
+      ],
+    );
+
+    return [
+      if (toDo.isNotEmpty) ...[
+        const SizedBox(height: 28),
+        heading(context.l10n.workoutUpNext),
+        const SizedBox(height: 4),
+        ...toDo,
+      ],
+      if (finished.isNotEmpty) ...[
+        if (toDo.isEmpty) ...[
+          const SizedBox(height: 28),
+          heading(context.l10n.workoutDoneCaps),
+          const SizedBox(height: 4),
+        ] else ...[
+          const SizedBox(height: 18),
+          _SectionLabel(context.l10n.workoutDoneCaps),
+          const SizedBox(height: 10),
         ],
-      ),
-      const SizedBox(height: 4),
-      for (final block in supersetBlocks(planned, (e) => e.supersetGroup))
-        ...rows(block),
+        for (final e in finished) row(e, done: true),
+      ],
+      ...allDone,
     ];
   }
 
-  /// Adds exercises from the picker, and puts the card on the first of them
-  /// when the workout had none to be on.
+  /// Adds exercises from the picker.
+  ///
+  /// The card needs no telling, even in a workout that had nothing in it:
+  /// the first exercise added is then the first one not yet done, which is
+  /// where the card goes by itself. Picking it here used to pin the card to
+  /// it past its last set.
   Future<void> _addExercises(
     BuildContext context,
     List<SessionExerciseEntry> entries,
   ) async {
-    final added = await addExercisesToSession(
+    await addExercisesToSession(
       context,
       ref,
       sessionId: widget.session.id,
       entries: entries,
     );
-    if (added.isNotEmpty && entries.isEmpty) _pick(added.first);
   }
 
   /// The menu on the card: swap the exercise, pair it into a superset, or
@@ -461,9 +517,11 @@ class _ActiveWorkoutViewState extends ConsumerState<_ActiveWorkoutView> {
     }
   }
 
-  /// Moves the card after a working set of [entry] in a superset, and says
-  /// whether the rest timer should start — see [supersetStepAfter] for the
-  /// rules. A standalone exercise rests and leaves the card alone.
+  /// Moves the card after a working set of [entry], and says whether the
+  /// rest timer should start — see [afterWorkingSet] for the rules, which the
+  /// notification and the watch follow too. Mid-superset the card goes to
+  /// the partner; otherwise it stays, unless that set finished an exercise
+  /// you picked out of turn, which hands the card back to the plan.
   ///
   /// [workingDone] counts the working sets logged per exercise, the set just
   /// saved included. It is passed in rather than read from the sets stream,
@@ -475,18 +533,17 @@ class _ActiveWorkoutViewState extends ConsumerState<_ActiveWorkoutView> {
     final entries =
         ref.read(sessionExercisesProvider(widget.session.id)).value ??
         const <SessionExerciseEntry>[];
-    final step = supersetStepAfter(
-      entries,
+    final picked = ref.read(pickedExerciseProvider(widget.session.id));
+    final after = afterWorkingSet(
       // The same entry from the current list: blocks match by identity, and
       // the list may have been re-read since the card was built.
       entries.firstWhere((e) => e.row.id == entry.row.id, orElse: () => entry),
-      (e) => e.supersetGroup,
-      hasSetsLeft: (e) =>
-          (workingDone[e.exercise.id] ?? 0) < e.targets.defaultSets,
+      order: entries,
+      workingDone: workingDone,
+      picked: picked,
     );
-    if (step == null) return true;
-    _pick(step.next?.exercise.id);
-    return step.rests;
+    if (after.picked != picked) _pick(after.picked);
+    return after.rests;
   }
 
   Future<void> _log(
@@ -734,15 +791,121 @@ class _ActiveWorkoutViewState extends ConsumerState<_ActiveWorkoutView> {
     }
   }
 
+  /// Ends the workout — after a question, when there is one worth asking.
+  ///
+  /// Finish sits in the app bar beside the plate calculator, and once a
+  /// session is finished there is no going back into it: a stray tap used to
+  /// end the workout for good, and the rest of the day needed a second one.
+  /// Two cases ask first:
+  ///
+  ///  - Nothing logged at all. That is almost always a Start tapped by
+  ///    mistake, so the offer is to discard it — finishing would only save an
+  ///    empty workout into the history.
+  ///  - Planned sets left. Stopping early is your call, but it should be a
+  ///    decision rather than an accident.
   Future<void> _finish(BuildContext context) async {
+    final id = widget.session.id;
+    // Awaited rather than read off the current snapshot: an empty list from
+    // a stream that has not delivered yet would offer to throw away a workout
+    // that has sets in it.
+    final sets = await ref.read(sessionSetsProvider(id).future);
+    if (!context.mounted) return;
+
+    if (sets.isEmpty) {
+      if (await _confirmDiscardEmpty(context) && context.mounted) {
+        await _discard(context);
+      }
+      return;
+    }
+
+    final entries = await ref.read(sessionExercisesProvider(id).future);
+    if (!context.mounted) return;
+    // The same test the card and Up next use, so the leftover of a one-off
+    // swap is not counted as an exercise still short of its sets — and only
+    // over planned slots: an exercise added on the day has a 3-set stand-in,
+    // not a plan, and "planned sets left" would be untrue of it.
+    final short = entries
+        .where(
+          (e) => e.planned != null && !isEntryDone(e, sets, order: entries),
+        )
+        .length;
+    if (short > 0 && !await _confirmFinishEarly(context, short)) return;
+    if (!context.mounted) return;
+
     // A rest timer outliving the workout it belongs to would be a puzzle, and
     // its notification would fire long after you've left the gym.
     ref.read(restTimerProvider.notifier).stop();
-    await ref
-        .read(sessionRepositoryProvider)
-        .completeSession(widget.session.id);
+    await ref.read(sessionRepositoryProvider).completeSession(id);
     if (!context.mounted) return;
-    context.go('/workout/summary/${widget.session.id}');
+    context.go('/workout/summary/$id');
+  }
+
+  /// Throws away a workout with nothing in it.
+  ///
+  /// Leaves the screen before deleting, not after: deleted underneath it,
+  /// the screen would rebuild on a missing session and flash "Workout not
+  /// found" on its way out. The notification and the watch follow the
+  /// running session, so they let go once the row is gone.
+  Future<void> _discard(BuildContext context) async {
+    final id = widget.session.id;
+    final sessions = ref.read(sessionRepositoryProvider);
+    final router = GoRouter.of(context);
+
+    // A set logged from the watch or the notification while the question
+    // was open makes it no longer an empty workout — and no longer one to
+    // delete.
+    final sets = await ref.read(sessionSetsProvider(id).future);
+    if (sets.isNotEmpty || !context.mounted) return;
+
+    ref.read(restTimerProvider.notifier).stop();
+    router.go('/workout');
+    await sessions.deleteSession(id);
+  }
+
+  /// "Discard this workout?" for Finish on a workout with nothing logged.
+  /// True to discard; Keep going, or dismissing it, leaves it running.
+  Future<bool> _confirmDiscardEmpty(BuildContext context) async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => GlassDialog(
+        title: Text(context.l10n.workoutDiscardEmptyTitle),
+        content: Text(context.l10n.workoutDiscardEmptyMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(context.l10n.workoutKeepGoing),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(context.l10n.workoutDiscard),
+          ),
+        ],
+      ),
+    );
+    return discard ?? false;
+  }
+
+  /// "Finish workout?" when [short] exercises still have planned sets left.
+  /// True to finish; Keep going, or dismissing it, leaves it running.
+  Future<bool> _confirmFinishEarly(BuildContext context, int short) async {
+    final finish = await showDialog<bool>(
+      context: context,
+      builder: (context) => GlassDialog(
+        title: Text(context.l10n.workoutFinishEarlyTitle),
+        content: Text(context.l10n.workoutFinishEarlyMessage(short)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(context.l10n.workoutKeepGoing),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(context.l10n.workoutFinish),
+          ),
+        ],
+      ),
+    );
+    return finish ?? false;
   }
 }
 
@@ -897,22 +1060,56 @@ class _CurrentExerciseCard extends ConsumerWidget {
 /// The dots are the whole reason this row can be quiet. They say how far into
 /// the exercise you are without a number having to be read, which is all you
 /// need from something you are not doing yet.
+///
+/// With [done], one already finished: a single short line, the name in the
+/// muted colour and a tick where the dots were. Dimmed through the text
+/// colour rather than by fading the whole row, which would cost the glass
+/// pane under it an extra compositing pass — noticeable on older phones.
 class _UpNextRow extends StatelessWidget {
   const _UpNextRow({
     required this.planned,
     required this.loggedSets,
     required this.onTap,
+    this.done = false,
   });
 
   final SessionExerciseEntry planned;
   final List<LoggedSet> loggedSets;
   final VoidCallback onTap;
 
+  /// Whether the exercise is finished. Still tappable: the card then moves
+  /// to it, for an extra set or to fix one.
+  final bool done;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final entry = planned.targets;
-    final done = loggedSets.where((s) => !s.isWarmup).length;
+    final working = loggedSets.where((s) => !s.isWarmup).length;
+
+    if (done) {
+      final muted = theme.colorScheme.onSurfaceVariant;
+      return AppCard(
+        tier: GlassTier.quiet,
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.fromLTRB(18, 11, 18, 11),
+        onTap: onTap,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                planned.exercise.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(color: muted),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Icon(LucideIcons.check, size: 16, color: muted),
+          ],
+        ),
+      );
+    }
 
     return AppCard(
       tier: GlassTier.quiet,
@@ -947,9 +1144,41 @@ class _UpNextRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          _SetDots(total: entry.defaultSets, done: done),
+          _SetDots(total: entry.defaultSets, done: working),
         ],
       ),
+    );
+  }
+}
+
+/// "All planned sets done", once nothing in the workout has sets left.
+///
+/// Quiet text rather than a banner: it answers "is there anything left?"
+/// for the moment you look, and the next step — Finish — is already in the
+/// app bar.
+class _AllDoneLine extends StatelessWidget {
+  const _AllDoneLine({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(LucideIcons.check, size: 16, color: muted),
+        const SizedBox(width: 7),
+        Flexible(
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1185,7 +1414,11 @@ class _SuggestionLine extends ConsumerWidget {
         )
         .value;
 
-    if (suggestion == null) return const SizedBox.shrink();
+    // A 0 kg suggestion is a bodyweight lift done again at bodyweight:
+    // "Same 0 kg as last time" is not advice, so the card says nothing.
+    if (suggestion == null || suggestion.weight <= 0) {
+      return const SizedBox.shrink();
+    }
 
     final l10n = context.l10n;
     final weight = formatWeightUnit(suggestion.weight, unit, l10n: l10n);

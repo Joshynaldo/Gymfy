@@ -45,9 +45,15 @@ String slugifyExerciseName(String name) {
 
 /// All database access for exercises lives here.
 class ExerciseRepository {
-  ExerciseRepository(this._db);
+  ExerciseRepository(this._db, {Future<Directory> Function()? imagesDir})
+    : _imagesDir = imagesDir ?? exerciseImageDir;
 
   final AppDatabase _db;
+
+  /// Where [saveImage] copies pictures to — [exerciseImageDir] on a phone.
+  /// Injectable so tests can point it at a temporary directory instead of a
+  /// real device path.
+  final Future<Directory> Function() _imagesDir;
 
   /// Sets (or clears) the bar weight for one exercise, in kilograms.
   ///
@@ -86,13 +92,17 @@ class ExerciseRepository {
   /// it on every launch never creates duplicates, and editing the seed list
   /// updates the stored rows on the next launch.
   ///
-  /// With ~1,270 built-in exercises the upsert is no longer free — tens of
-  /// milliseconds on a desktop, several times that on an older phone, and it
-  /// runs before the first frame. So it is skipped when the seed list is
-  /// byte-for-byte what was written last time, which is every launch except
-  /// the first one after an app update. [_seedFingerprint] is stored in
-  /// `app_settings` once the batch has committed; a crash mid-seed leaves the
-  /// old fingerprint and the next launch simply seeds again.
+  /// With a few hundred built-in exercises the upsert is not free — tens of
+  /// milliseconds on an older phone, and it runs before the first frame. So
+  /// it is skipped when the seed list is byte-for-byte what was written last
+  /// time, which is every launch except the first one after an app update.
+  /// [_seedFingerprint] is stored in `app_settings` once the batch has
+  /// committed; a crash mid-seed leaves the old fingerprint and the next
+  /// launch simply seeds again.
+  ///
+  /// Then [_retireDropped] tidies up after exercises that left the built-in
+  /// list. That part runs on every launch, because a restored backup can
+  /// bring old rows back while the fingerprint already matches.
   ///
   /// Custom exercises are untouched by this: their ids carry a `custom_` prefix
   /// that no seed row uses, so there is nothing for the upsert to conflict with.
@@ -101,22 +111,115 @@ class ExerciseRepository {
     final stored = await (_db.select(
       _db.appSettings,
     )..where((s) => s.name.equals(_seedFingerprintKey))).getSingleOrNull();
-    if (stored?.value == fingerprint) return;
 
-    await _db.batch((batch) {
-      batch.insertAllOnConflictUpdate(_db.exercises, exerciseSeedData);
-      batch.insert(
-        _db.appSettings,
-        AppSettingsCompanion.insert(
-          name: _seedFingerprintKey,
-          value: fingerprint,
-        ),
-        mode: InsertMode.insertOrReplace,
-      );
-    });
+    if (stored?.value != fingerprint) {
+      await _db.batch((batch) {
+        batch.insertAllOnConflictUpdate(_db.exercises, exerciseSeedData);
+        batch.insert(
+          _db.appSettings,
+          AppSettingsCompanion.insert(
+            name: _seedFingerprintKey,
+            value: fingerprint,
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+      });
+    }
+    await _retireDropped();
   }
 
   static const _seedFingerprintKey = 'exercise_seed_fingerprint';
+
+  /// Every id in [exerciseSeedData].
+  static final Set<String> _seedIds = {
+    for (final e in exerciseSeedData) e.id.value,
+  };
+
+  /// Deals with built-in rows that are no longer in [exerciseSeedData].
+  ///
+  /// The upsert only adds and updates, so without this an exercise taken off
+  /// the list would stay in the library for good. One that was never used is
+  /// deleted. One with anything pointing at it (logged sets, a session, a
+  /// plan, a goal, a tested max, a rest length) is archived instead: it leaves
+  /// the library and every picker, but history keeps its name, and nothing
+  /// the user set up for it is lost. Goals, maxes and rest lengths would be
+  /// deleted along with the exercise, which is why they count as well.
+  ///
+  /// A built-in row that is archived but back on the list is made active
+  /// again. Users cannot archive built-ins, so only this method ever did.
+  ///
+  /// Usually this reads one column of a few hundred rows and writes nothing.
+  Future<void> _retireDropped() async {
+    final rows =
+        await (_db.selectOnly(_db.exercises)
+              ..addColumns([_db.exercises.id, _db.exercises.isArchived])
+              ..where(_db.exercises.isCustom.equals(false)))
+            .get();
+    final dropped = <String>[];
+    final revived = <String>[];
+    for (final row in rows) {
+      final id = row.read(_db.exercises.id)!;
+      final archived = row.read(_db.exercises.isArchived)!;
+      final seeded = _seedIds.contains(id);
+      if (!seeded && !archived) dropped.add(id);
+      if (seeded && archived) revived.add(id);
+    }
+    if (dropped.isEmpty && revived.isEmpty) return;
+
+    await _db.transaction(() async {
+      final used = dropped.isEmpty ? <String>{} : await _referencedIds();
+      final archive = dropped.where(used.contains).toList();
+      final delete = dropped.where((id) => !used.contains(id)).toList();
+
+      // In slices: SQLite caps the number of `?` in one statement, and a
+      // phone upgrading from the old 1,270-exercise library drops about 970.
+      for (final slice in _slices(revived)) {
+        await (_db.update(_db.exercises)..where((e) => e.id.isIn(slice))).write(
+          const ExercisesCompanion(isArchived: Value(false)),
+        );
+      }
+      for (final slice in _slices(archive)) {
+        await (_db.update(_db.exercises)..where((e) => e.id.isIn(slice))).write(
+          const ExercisesCompanion(isArchived: Value(true)),
+        );
+      }
+      for (final slice in _slices(delete)) {
+        await (_db.delete(_db.exercises)..where((e) => e.id.isIn(slice))).go();
+      }
+    });
+  }
+
+  /// Every exercise id something else in the database points at.
+  Future<Set<String>> _referencedIds() async {
+    final used = <String>{};
+    Future<void> collect(
+      TableInfo<Table, dynamic> table,
+      GeneratedColumn<String> column,
+    ) async {
+      final rows = await (_db.selectOnly(
+        table,
+        distinct: true,
+      )..addColumns([column])).get();
+      for (final row in rows) {
+        final id = row.read(column);
+        if (id != null) used.add(id);
+      }
+    }
+
+    await collect(_db.loggedSets, _db.loggedSets.exerciseId);
+    await collect(_db.sessionExercises, _db.sessionExercises.exerciseId);
+    await collect(_db.workoutExercises, _db.workoutExercises.exerciseId);
+    await collect(_db.goals, _db.goals.exerciseId);
+    await collect(_db.testedOneRms, _db.testedOneRms.exerciseId);
+    await collect(_db.restTimers, _db.restTimers.exerciseId);
+    return used;
+  }
+
+  static Iterable<List<String>> _slices(List<String> ids) sync* {
+    for (var i = 0; i < ids.length; i += 500) {
+      yield ids.sublist(i, i + 500 > ids.length ? ids.length : i + 500);
+    }
+  }
 
   /// A 64-bit FNV-1a hash over every column the seed writes.
   ///
@@ -180,10 +283,32 @@ class ExerciseRepository {
   /// The gallery path we get from the picker is a temporary or external one:
   /// storing it directly would leave a broken image the moment the user tidies
   /// up their photos.
+  ///
+  /// Every save gets a name of its own rather than `<id>.<ext>`. Images are
+  /// cached by path, so overwriting the old file in place left the detail
+  /// screen and the edit form showing the previous picture until the app
+  /// restarted — and a still mounted `Image` never even asks again, because
+  /// its provider compares equal. A new path is a new cache key everywhere.
+  /// The file it replaces is removed by [updateCustom].
+  ///
+  /// The id part is capped so the name stays well inside what a backup will
+  /// carry (`isSafePhotoName`); a backup skips a longer name without a word.
   Future<String> saveImage(File source, {required String exerciseId}) async {
-    final dir = await exerciseImageDir();
+    final dir = await _imagesDir();
     final extension = source.path.split('.').last.toLowerCase();
-    final target = '${dir.path}/$exerciseId.$extension';
+    final stem = exerciseId.length > 80
+        ? exerciseId.substring(0, 80)
+        : exerciseId;
+    String pathAt(int stamp) =>
+        '${dir.path}/${stem}_${stamp.toRadixString(36)}.$extension';
+
+    // Microseconds, and a nudge on the off chance two saves share one: the
+    // only thing that matters is never landing on a path already in use.
+    var stamp = DateTime.now().microsecondsSinceEpoch;
+    while (File(pathAt(stamp)).existsSync()) {
+      stamp++;
+    }
+    final target = pathAt(stamp);
     await source.copy(target);
     return target;
   }
@@ -224,6 +349,10 @@ class ExerciseRepository {
   /// The id deliberately does NOT follow a rename: it's referenced by every set
   /// ever logged, so changing it would orphan that history. The displayed name
   /// updates everywhere on its own, which is what the user actually wanted.
+  ///
+  /// A picture that was replaced or removed is deleted once the row no longer
+  /// points at it. Each [saveImage] writes a new file, so without this every
+  /// change of picture would leave the old one behind in app storage.
   Future<void> updateCustom({
     required String id,
     required String name,
@@ -232,6 +361,10 @@ class ExerciseRepository {
     Equipment equipment = Equipment.other,
     required String? imagePath,
   }) async {
+    final previous = await (_db.select(
+      _db.exercises,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+
     await (_db.update(_db.exercises)..where((t) => t.id.equals(id))).write(
       ExercisesCompanion(
         name: Value(name),
@@ -241,6 +374,17 @@ class ExerciseRepository {
         gifPath: Value(imagePath),
       ),
     );
+
+    final oldPath = previous?.gifPath;
+    if (oldPath != null && oldPath != imagePath) {
+      // Cleanup after the edit has landed, so a file that will not go never
+      // costs the user their changes.
+      try {
+        await _deleteImage(oldPath);
+      } on FileSystemException catch (_) {
+        // Left behind; harmless beyond the space it takes.
+      }
+    }
   }
 
   /// Whether this exercise appears in any logged set, any planned split day or

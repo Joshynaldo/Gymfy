@@ -58,6 +58,18 @@ class RestTimerRepository {
     return query.watchSingleOrNull().map((row) => row?.seconds);
   }
 
+  /// Streams every override at once, keyed by exercise id.
+  ///
+  /// One query over the whole table — a row per exercise someone bothered to
+  /// customise, so a handful — rather than one per exercise, so it can be kept
+  /// loaded without knowing which exercise the next rest will be for.
+  Stream<Map<String, int>> watchAll() {
+    return _db
+        .select(_db.restTimers)
+        .watch()
+        .map((rows) => {for (final row in rows) row.exerciseId: row.seconds});
+  }
+
   /// Sets the override for one exercise.
   Future<void> setForExercise(String exerciseId, int seconds) async {
     await _db
@@ -101,14 +113,32 @@ final exerciseRestOverrideProvider = StreamProvider.family<int?, String>((
   return ref.watch(restTimerRepositoryProvider).watchForExercise(exerciseId);
 });
 
+/// Every exercise's override, keyed by exercise id.
+///
+/// The rest timer keeps this and [defaultRestProvider] loaded from launch, so
+/// that [restForExerciseProvider] has its answer ready for the first set of
+/// the day rather than only once a screen that shows rest lengths has been
+/// opened.
+final restOverridesProvider = StreamProvider<Map<String, int>>((ref) {
+  return ref.watch(restTimerRepositoryProvider).watchAll();
+});
+
 /// The rest length actually used for one exercise: its own if it has one,
 /// otherwise the global default.
 ///
 /// Everything that starts a timer reads this rather than combining the two
 /// itself, so the number shown in settings and the number counted down can't
 /// disagree.
+///
+/// Built on [restOverridesProvider] rather than the per-exercise stream,
+/// because it is read synchronously the moment a set is logged and only a
+/// stream that something keeps listening to has its row by then. Riverpod
+/// pauses a provider whose last listener has gone, and a bare `read` is a
+/// listen that ends at once — so built on a per-exercise stream nobody else
+/// watched, this answered with the 90-second fallback for every set logged on
+/// the phone after a cold start, whatever the settings said.
 final restForExerciseProvider = Provider.family<int, String>((ref, exerciseId) {
-  final override = ref.watch(exerciseRestOverrideProvider(exerciseId)).value;
+  final override = ref.watch(restOverridesProvider).value?[exerciseId];
   if (override != null) return override;
   return ref.watch(defaultRestProvider).value ?? defaultRestSeconds;
 });

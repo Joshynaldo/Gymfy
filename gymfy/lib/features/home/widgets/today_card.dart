@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../shared/data/current_day.dart';
 import '../../../shared/database/app_database.dart';
 import '../../../shared/utils/format.dart';
 import '../../../shared/utils/weekday.dart';
@@ -31,25 +32,45 @@ class TodayCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final date = today ?? DateTime.now();
+    // The app's idea of today, not the clock's, so the card is built again
+    // when Gymfy comes back on a new day. Home stays built behind the other
+    // tabs and in the background, and nothing in the database changes at
+    // midnight: read off the clock here, Monday's "Push · Start workout" was
+    // still on screen on Tuesday morning, and starting it began Monday's day.
+    final DateTime date = today ?? ref.watch(currentDayProvider);
     final weekday = date.weekday;
     final l10n = context.l10n;
 
-    final activeSplit = ref.watch(activeSplitProvider).value;
+    final splitAsync = ref.watch(activeSplitProvider);
+    final activeSplit = splitAsync.value;
     final dayAsync = ref.watch(dayForWeekdayProvider(weekday));
 
     final day = dayAsync.value;
+    // The day's exercises are a second query that only starts once the day is
+    // known. Waited for as well: drawn before it answered, the workout card
+    // said "No exercises yet" with an "Add exercises" button for a frame or
+    // two, then grew into the real list — on every app start.
+    final exercisesAsync = day == null
+        ? null
+        : ref.watch(dayExercisesProvider(day.id));
+
+    // Still waiting on a first answer. An error counts as an answer, so a
+    // failed query cannot pin the card on its placeholder.
+    bool waiting(AsyncValue<Object?>? value) =>
+        value != null && !value.hasValue && !value.hasError;
 
     // The four states, each with a key naming it. The key is what lets the
     // switcher below tell "the same card with new numbers" from "a different
     // card" — without one it would cross-fade every time the volume ticked.
     final (String state, Widget card) = switch (null) {
-      // Held back until the query answers, rather than flashing "Rest day" and
-      // correcting itself a frame later.
-      _ when dayAsync.isLoading => (
-        'loading',
-        const _CardShell(child: SizedBox(height: 96)),
-      ),
+      // Held back until every query the card reads has answered, rather than
+      // flashing "Rest day", "No active split" or an empty day and correcting
+      // itself a frame later. The card then appears once, at its real size.
+      _
+          when dayAsync.isLoading ||
+              waiting(splitAsync) ||
+              waiting(exercisesAsync) =>
+        ('loading', const _CardShell(child: SizedBox(height: 96))),
       _ when activeSplit == null => (
         'no-split',
         _MessageCard(
@@ -95,10 +116,18 @@ class TodayCard extends ConsumerWidget {
         // The default stacks the outgoing child under the incoming one and
         // sizes to the largest. Inside an AnimatedSize that fights the resize,
         // so the outgoing card is taken out of the layout and only painted.
+        //
+        // Pinned to the top at its *own* height, not stretched over the new
+        // card's box. `Positioned.fill` forced the old card into the new one's
+        // size while it faded: a rest-day card leaving as a taller workout
+        // card arrived was laid out stretched, and a workout card leaving for
+        // a shorter one overflowed its box for the length of the fade. The
+        // AnimatedSize around this clips whatever hangs below.
         layoutBuilder: (current, previous) => Stack(
           alignment: Alignment.topCenter,
           children: [
-            for (final child in previous) Positioned.fill(child: child),
+            for (final child in previous)
+              Positioned(top: 0, left: 0, right: 0, child: child),
             ?current,
           ],
         ),

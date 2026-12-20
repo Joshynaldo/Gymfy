@@ -18,16 +18,30 @@ import 'package:flutter/material.dart';
 /// swap rather than on arrival.
 ///
 /// Inside a `ListView.builder` this replays each time a row scrolls back into
-/// view, which is the intended effect — rows arrive as you reach them.
+/// view. On a short, fixed list that is fine. On a long one it is not: a fling
+/// through the exercise library left a trail of half-transparent rows
+/// catching up behind the finger, which reads as the list struggling to keep
+/// up. Long lists pass [animate] so only the rows present when the list opened
+/// make an entrance.
 class FadeSlideIn extends StatefulWidget {
   const FadeSlideIn({
     super.key,
     required this.child,
     this.delay = Duration.zero,
     this.duration = const Duration(milliseconds: 200),
+    this.animate = true,
   });
 
   final Widget child;
+
+  /// Whether to play the arrival at all.
+  ///
+  /// Read once, when the row first appears — changing it later neither
+  /// replays nor cancels anything. Passing false still builds the same
+  /// widgets, so a list can decide per row ("only the rows on screen when it
+  /// opened") without the rows that skip it being a different shape of tree
+  /// from the ones that played it.
+  final bool animate;
 
   /// Staggers a group of items. Keep it small — a long stagger on a long list
   /// leaves the bottom of the screen visibly empty while it catches up.
@@ -75,7 +89,7 @@ class _FadeSlideInState extends State<FadeSlideIn>
     //
     // Jumped to the end, not shortened: a quick animation is still an
     // animation. Same rule `motionOf` applies everywhere else.
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!widget.animate || MediaQuery.disableAnimationsOf(context)) {
       _controller.value = 1;
       return;
     }

@@ -1,7 +1,9 @@
+import 'package:clock/clock.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../shared/data/current_day.dart';
 import '../../../shared/database/app_database.dart';
 
 part 'muscle_volume_repository.g.dart';
@@ -116,10 +118,16 @@ MuscleVolumeRepository muscleVolumeRepository(Ref ref) {
 }
 
 /// Intensities for the last 7 days (the weekly muscle map).
+///
+/// Built again on a new day ([currentDayProvider]), so "the last 7 days" moves
+/// with the calendar. This provider lives as long as the app; with the start
+/// of the window worked out once, an app kept in the background for a fortnight
+/// went on showing sessions from ten days ago as this week's.
 final weeklyMuscleIntensitiesProvider = StreamProvider<Map<String, double>>((
   ref,
 ) {
-  final since = DateTime.now().subtract(const Duration(days: 7));
+  ref.watch(currentDayProvider);
+  final since = clock.now().subtract(const Duration(days: 7));
   return ref.watch(muscleVolumeRepositoryProvider).watchIntensitiesSince(since);
 });
 

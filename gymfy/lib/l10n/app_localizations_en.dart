@@ -306,6 +306,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tells you when a rest between sets is over.';
 
   @override
+  String get notificationRestOverNoVibrationChannel =>
+      'Rest timer (no vibration)';
+
+  @override
+  String get notificationRestOverNoVibrationChannelDescription =>
+      'Tells you when a rest between sets is over, without vibrating. Used while Vibrate is off in Gymfy\'s settings.';
+
+  @override
   String get settingsTitle => 'Settings';
 
   @override
@@ -883,6 +891,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get workoutStartWorkout => 'Start workout';
 
   @override
+  String workoutResumeWorkout(String workout) {
+    return 'Resume $workout';
+  }
+
+  @override
   String get workoutAddExercises => 'Add exercises';
 
   @override
@@ -1011,10 +1024,43 @@ class AppLocalizationsEn extends AppLocalizations {
   String get workoutFinish => 'Finish';
 
   @override
+  String get workoutKeepGoing => 'Keep going';
+
+  @override
+  String get workoutDiscardEmptyTitle => 'Discard this workout?';
+
+  @override
+  String get workoutDiscardEmptyMessage =>
+      'Nothing has been logged yet, so there is nothing to save.';
+
+  @override
+  String get workoutDiscard => 'Discard';
+
+  @override
+  String get workoutFinishEarlyTitle => 'Finish workout?';
+
+  @override
+  String workoutFinishEarlyMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count exercises still have planned sets left.',
+      one: '1 exercise still has planned sets left.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get workoutAddExercise => 'Add exercise';
 
   @override
   String get workoutUpNext => 'UP NEXT';
+
+  @override
+  String get workoutDoneCaps => 'DONE';
+
+  @override
+  String get workoutAllPlannedDone => 'All planned sets done';
 
   @override
   String get workoutReorder => 'Reorder';
@@ -1827,11 +1873,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get programsFullBody5x5Summary =>
-      'Two alternating barbell workouts, five sets of five';
+      'Two barbell workouts, five sets of five';
 
   @override
   String get programsFullBody5x5Description =>
-      'A classic linear-progression programme for building a strength base on the big barbell lifts. Alternate workout A and workout B three days a week and add a small amount of weight each time you complete every rep. Simple, fast, and it works for months before it stops.';
+      'A classic linear-progression programme for building a strength base on the big barbell lifts. Workout A is scheduled for Monday and Friday and Workout B for Wednesday. To alternate them properly, every second week start Workout B on Monday and Friday and Workout A on Wednesday from the Workout tab. Add a small amount of weight each time you complete every rep. Simple, fast, and it works for months before it stops.';
 
   @override
   String get programsUpperLowerSummary =>
@@ -2994,12 +3040,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get progressExerciseTopSetWeight => 'Top-set weight';
 
   @override
+  String get progressExerciseMostReps => 'Most reps in a set';
+
+  @override
   String get progressExerciseLongestHoldCaption =>
       'The longest single hold each session.';
 
   @override
   String get progressExerciseTopSetCaption =>
       'The heaviest set you did each session.';
+
+  @override
+  String get progressExerciseMostRepsCaption =>
+      'Your best set each session, at bodyweight.';
 
   @override
   String get progressExerciseTrendHint =>
@@ -3036,6 +3089,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get progressRecordHeaviest => 'Heaviest';
+
+  @override
+  String get progressRecordMostReps => 'Most reps';
 
   @override
   String get progressRecordMostTime => 'Most time';

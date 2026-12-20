@@ -8,6 +8,7 @@ import '../data/photo_repository.dart';
 import '../widgets/photo_file_image.dart';
 import '../../../shared/widgets/glass_app_bar.dart';
 import '../../../shared/widgets/glass_scaffold.dart';
+import '../../../shared/widgets/glass_sheet.dart';
 import '../../../app/theme/glass.dart';
 import '../../../shared/widgets/lucide_icons.dart';
 
@@ -115,14 +116,12 @@ class _PhotoComparisonScreenState extends ConsumerState<PhotoComparisonScreen> {
   }
 
   Future<void> _choose(List<PhotoItem> items, {required bool isBefore}) async {
-    final chosen = await showModalBottomSheet<PhotoItem>(
+    final chosen = await showGlassSheet<PhotoItem>(
       context: context,
-      builder: (context) => _PhotoPickerSheet(
-        items: items,
-        title: isBefore
-            ? context.l10n.progressComparePickBefore
-            : context.l10n.progressComparePickAfter,
-      ),
+      title: isBefore
+          ? context.l10n.progressComparePickBefore
+          : context.l10n.progressComparePickAfter,
+      child: _PhotoPickerSheet(items: items),
     );
     if (chosen == null) return;
     setState(() {
@@ -326,67 +325,61 @@ class _End extends StatelessWidget {
 }
 
 /// A horizontal strip of every photo to choose from.
+/// The strip of photos to pick from. The title above it is the shared
+/// [GlassSheet]'s.
 class _PhotoPickerSheet extends StatelessWidget {
-  const _PhotoPickerSheet({required this.items, required this.title});
+  const _PhotoPickerSheet({required this.items});
 
   final List<PhotoItem> items;
-  final String title;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 160,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(title, style: theme.textTheme.titleMedium),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 160,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  return InkWell(
-                    onTap: () => Navigator.of(context).pop(item),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: AspectRatio(
-                              aspectRatio: 3 / 4,
-                              child: PhotoFileImage(
-                                path: item.path,
-                                thumbnail: true,
-                              ),
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final item = items[index];
+                return InkWell(
+                  onTap: () => Navigator.of(context).pop(item),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: AspectRatio(
+                            aspectRatio: 3 / 4,
+                            child: PhotoFileImage(
+                              path: item.path,
+                              thumbnail: true,
                             ),
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          formatShortDate(item.photo.date, l10n: context.l10n),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        formatShortDate(item.photo.date, l10n: context.l10n),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -13,8 +13,15 @@
 
 import '../../../l10n/l10n.dart';
 import '../../../shared/models/set_type.dart';
+import '../../../shared/utils/session_length.dart';
 import '../../../shared/utils/units.dart';
 import 'csv_reader.dart';
+
+// The four-hour ceiling on a believable end time started here, for imported
+// files, and moved to session_length.dart once the app's own Finish needed it
+// too. Re-exported so the importer's callers and tests still find it here.
+export '../../../shared/utils/session_length.dart'
+    show maxWorkoutDuration, plausibleEnd;
 
 /// A column a workout export cannot do without.
 enum ImportField {
@@ -423,44 +430,6 @@ WorkoutImport parseWorkoutCsv(
     namesWorkouts: sawWorkoutName,
     source: detectSource(table),
   );
-}
-
-/// The longest a workout is allowed to have lasted for its end time to be
-/// believed.
-///
-/// Four hours, chosen off the two real exports rather than picked as a round
-/// number. A year of Hevy workouts runs 25 to 165 minutes, and the longest is
-/// 2h 45m. The StrengthLog file's believable durations stop at 176 minutes and
-/// the record-close artefacts start at 269 — a clean gap, with the ceiling in
-/// the middle of it.
-///
-/// It was six hours first, which let five artefacts through: one of them still
-/// put its workout on the following day, which is the whole defect this is
-/// here to prevent.
-const maxWorkoutDuration = Duration(hours: 4);
-
-/// An end time, or null when the file's is not one.
-///
-/// StrengthLog's `end` column is when the workout *record* was last closed,
-/// not when training stopped — so a session left open until the next one was
-/// started exports an end days later. In the real export, ten of thirty
-/// workouts ended on a different calendar day from the one they were trained
-/// on, and one claimed 33 days of continuous training.
-///
-/// That is not a cosmetic problem. The year activity dates each square by the
-/// *end* and shades it by the duration, so those ten workouts appeared on the
-/// wrong day, and the long one would have saturated a month of the map. Nulled
-/// rather than clipped to six hours: the file has told us nothing usable about
-/// when this workout finished, and inventing a plausible-looking end would put
-/// a number on screen that no one could tell was made up.
-///
-/// A genuine session that runs past midnight is kept — the real Hevy export
-/// has one starting 23:50 and ending 02:14, and it is a workout, not an error.
-DateTime? plausibleEnd(DateTime start, DateTime? end) {
-  if (end == null) return null;
-  if (end.isBefore(start)) return null;
-  if (end.difference(start) > maxWorkoutDuration) return null;
-  return end;
 }
 
 /// Which app a file looks like it came from, or null.

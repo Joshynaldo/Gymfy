@@ -8,6 +8,7 @@ import '../../../shared/utils/format.dart';
 import '../../../shared/utils/units.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_chip.dart';
+import '../../../shared/widgets/app_segmented.dart';
 import '../../../shared/widgets/weight_wheel.dart';
 import '../data/plate_math.dart';
 import '../widgets/barbell_diagram.dart';
@@ -136,22 +137,18 @@ class _BarPicker extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<double>(
-            segments: [
-              for (final bar in bars)
-                ButtonSegment(
-                  value: bar,
-                  label: Text(formatBar(bar, unit, l10n: l10n)),
-                ),
-            ],
-            selected: {selected},
-            showSelectedIcon: false,
-            onSelectionChanged: (selection) => ref
-                .read(settingsRepositoryProvider)
-                .write(key, formatPlate(selection.first)),
-          ),
+        AppSegmented<double>(
+          segments: [
+            for (final bar in bars)
+              (
+                value: bar,
+                label: formatBar(bar, unit, l10n: l10n),
+                leading: null,
+              ),
+          ],
+          selected: selected,
+          onChanged: (bar) =>
+              ref.read(settingsRepositoryProvider).write(key, formatPlate(bar)),
         ),
       ],
     );
