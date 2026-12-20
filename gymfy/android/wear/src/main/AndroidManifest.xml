@@ -10,8 +10,12 @@
          process is alive, and Android freezes it as soon as the wrist drops. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Android's own backup is off, as on the phone: see
+         res/xml/data_extraction_rules.xml. -->
     <application
         android:label="Gymfy"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@android:drawable/ic_menu_view"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault">

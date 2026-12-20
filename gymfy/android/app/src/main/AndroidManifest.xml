@@ -24,8 +24,14 @@
          test/health_connect_test.dart. -->
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
+    <!-- Android's own backup (to the user's Google account, and the copy made
+         when a new phone is set up from this one) is off. The privacy policy
+         says nothing is backed up for you; moving phones goes through a Gymfy
+         backup file. See res/xml/data_extraction_rules.xml. -->
     <application
         android:label="Gymfy"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

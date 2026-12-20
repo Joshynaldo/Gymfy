@@ -94,8 +94,9 @@ Export everything to CSV or JSON whenever you want. It is a real export, not a
 teaser: warm-ups included and labelled, weights in a column that says which
 unit it is in.
 
-Because nothing is on a server, there is also no backup. Export before you
-change phones.
+Because nothing is on a server, nothing backs itself up. Save a backup file,
+by hand or automatically into a folder you pick, and restore it on your next
+phone.
 
 
 Built by one person. Feedback goes straight to a human:
@@ -113,19 +114,17 @@ gymfy.dev@gmail.com
 | Tags | Workout & Exercise, Personal Fitness |
 | Contact email | gymfy.dev@gmail.com |
 | Website | https://github.com/Joshynaldo/Gymfy |
-| Privacy policy URL | *(see below — must be live before submitting)* |
+| Privacy policy URL | https://joshynaldo.github.io/Gymfy/privacy-policy.html |
 
 ### Hosting the privacy policy
 
-Play requires a public URL, not a file. The page is built and waiting in
-`docs/privacy-policy.html`, alongside the landing page.
-
-**It cannot be served from this repository as things stand.** GitHub Pages on
-a free account requires the repository to be public, and `Joshynaldo/Gymfy`
-has to stay private because it contains the purchased Envato muscle-map pack.
-`docs/README.md` lays out the three ways round it; the recommended one is a
-separate public repository holding only `docs/`, which gives
-`https://joshynaldo.github.io/privacy-policy.html`.
+Play requires a public URL, not a file. GitHub Pages serves `docs/` of this
+repository (public since the purchased muscle-map pack was removed from its
+history), so the policy is live at
+`https://joshynaldo.github.io/Gymfy/privacy-policy.html`, with the German
+version at `https://joshynaldo.github.io/Gymfy/privacy-policy.de.html`. Play
+takes one URL: give it the English one, which links to the German one.
+`docs/README.md` has the details.
 
 Whichever route you take, the URL has to stay reachable for as long as the app
 is listed — a dead privacy policy link is grounds for removal, not just
@@ -149,7 +148,9 @@ locally — the distinction Play draws is *collected* (sent off the device or to
 the developer) versus *stored on the device only*. Gymfy is entirely the
 second. Name, bodyweight, height, birth year and photos are entered by the
 user, written to app-private storage, and never transmitted. There is no
-networking code in the app to transmit them with.
+networking code in the app to transmit them with, and the app opts out of
+Android's own backup, so the system does not copy them to Google either
+(`test/android_backup_test.dart`).
 
 Do **not** tick "Data is encrypted in transit" as a reassurance. It implies
 there is transit.

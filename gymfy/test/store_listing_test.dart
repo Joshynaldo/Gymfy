@@ -94,8 +94,11 @@ void main() {
     test('exists in both the source and the published form', () {
       // Play needs a URL, so the .html is what actually gets published; the
       // .md is what gets edited. Losing either one silently is easy.
-      expect(File('store/privacy-policy.md').existsSync(), isTrue);
-      expect(File('store/privacy-policy.html').existsSync(), isTrue);
+      // The German version exists the same two ways.
+      for (final name in const ['privacy-policy', 'privacy-policy.de']) {
+        expect(File('store/$name.md').existsSync(), isTrue, reason: name);
+        expect(File('store/$name.html').existsSync(), isTrue, reason: name);
+      }
     });
 
     test('and the copy the website serves has not drifted from it', () {
@@ -103,21 +106,72 @@ void main() {
       // GitHub Pages actually serves. Two copies of a legal document is
       // exactly the arrangement that ends with the published one being a
       // year out of date, because nothing reads the other.
-      final source = File('store/privacy-policy.html');
-      final published = File('../docs/privacy-policy.html');
+      for (final name in const ['privacy-policy', 'privacy-policy.de']) {
+        final source = File('store/$name.html');
+        final published = File('../docs/$name.html');
+        expect(
+          published.existsSync(),
+          isTrue,
+          reason:
+              'the website serves docs/$name.html; copy it from '
+              'store/ rather than deleting this test',
+        );
+        expect(
+          published.readAsStringSync(),
+          source.readAsStringSync(),
+          reason:
+              'docs/$name.html is a copy of '
+              'store/$name.html — re-copy it after editing',
+        );
+      }
+    });
+
+    test('the German version keeps up with the English one', () {
+      // A translation is the copy nobody re-reads after an edit. These are
+      // the claims the rest of this group holds the English text to, so a
+      // change to one of them has to reach the German text as well. The
+      // section count catches a whole section added to only one of them.
+      String folded(String path) =>
+          File(path).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
+      final en = folded('store/privacy-policy.md');
+      final de = folded('store/privacy-policy.de.md');
+
+      int sections(String text) => RegExp(r'(^| )## ').allMatches(text).length;
+      expect(sections(de), sections(en));
+
+      // Each pair: the English phrase, and the German phrase for the same
+      // claim. If the English one goes, this test should be revisited.
+      for (final (english, german) in const [
+        (
+          'leaves your phone unless you send it somewhere',
+          'verlässt dein Handy, solange du es nicht selbst irgendwohin schickst',
+        ),
+        ('No analytics', 'Keine Analyse'),
+        ('No crash reporting', 'Keine Absturzberichte'),
+        ('not encrypted', 'nicht verschlüsselt'),
+        ('end-to-end encrypted', 'Ende-zu-Ende-verschlüsselt'),
+        ("opts out of Android's own backup", "aus Androids eigener Sicherung"),
+        ('Joshua Mitry', 'Joshua Mitry'),
+        ('gymfy.dev@gmail.com', 'gymfy.dev@gmail.com'),
+        ('**Export**', '**Export**'),
+        ('**Backup**', '**Backup**'),
+        ('**Share a plan**', '**Plan teilen**'),
+        ('**Share a review**', '**Rückblick teilen**'),
+        ('**Send feedback**', '**Feedback senden**'),
+        ('**Wear OS watch**', '**Wear-OS-Uhr**'),
+      ]) {
+        expect(en, contains(english), reason: 'English: $english');
+        expect(de, contains(german), reason: 'German: $german');
+      }
+
+      // Each version links to the other.
       expect(
-        published.existsSync(),
-        isTrue,
-        reason:
-            'the website serves docs/privacy-policy.html; copy it from '
-            'store/ rather than deleting this test',
+        File('store/privacy-policy.html').readAsStringSync(),
+        contains('href="privacy-policy.de.html"'),
       );
       expect(
-        published.readAsStringSync(),
-        source.readAsStringSync(),
-        reason:
-            'docs/privacy-policy.html is a copy of '
-            'store/privacy-policy.html — re-copy it after editing',
+        File('store/privacy-policy.de.html').readAsStringSync(),
+        contains('href="privacy-policy.html"'),
       );
     });
 

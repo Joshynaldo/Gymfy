@@ -1,6 +1,8 @@
 # Privacy Policy — Gymfy
 
-**Last updated: 2 October 2026**
+**Last updated: 20 December 2026**
+
+*Deutsche Fassung: privacy-policy.de.html*
 
 Gymfy is a workout tracker for Android. It has no account, no server and no
 internet connection.
@@ -54,10 +56,11 @@ on-screen countdown only.
 scheduled survives the phone restarting mid-workout. Gymfy does not run in the
 background otherwise.
 
-**Photos** — only when you add a progress photo, and only for the picture you
-pick. The chosen image is copied into the app's own private storage so your
-photo stays in Gymfy even if you later delete the original from your gallery.
-Photos are never uploaded. Gymfy never opens the camera.
+**Photos** — only when you add a progress photo or a picture to an exercise of
+your own, and only for the picture you pick. The chosen image is copied into
+the app's own private storage so it stays in Gymfy even if you later delete
+the original from your gallery. Photos are never uploaded. Gymfy never opens
+the camera.
 
 **Health Connect — write exercise, read weight** — only if you switch Health
 Connect on in Settings, and each one only for its own switch. See Health
@@ -113,7 +116,10 @@ policy. To stop it, uninstall the Gymfy watch app.
 message. Gymfy does not send it; you read it, edit it and send it yourself. The
 draft includes exactly two technical lines — the app version and your Android
 version — and says so on screen. You can delete them before sending. No
-personal data from the app is attached.
+personal data from the app is attached. If you send it, the developer receives
+your message and your email address, uses them only to answer you and to fix
+what you report, and keeps them no longer than that takes. The mailbox is a
+Gmail account, so the mail is stored by Google.
 
 ## Import
 
@@ -171,9 +177,19 @@ which stay there until you delete them (see Health Connect above). Gymfy has
 no copy anywhere, so there is nothing to request and nobody to request it
 from. Individual entries can be deleted inside the app at any time.
 
-Because there is no server, **nothing is backed up for you**. To keep a copy,
-or to move to a new phone, make a backup file (see Backup above) and restore
-it there.
+Because there is no server, **nothing is backed up for you**. Gymfy also opts
+out of Android's own backup, so its data is not copied to your Google account
+and is not carried over when you set up a new phone from your old one. To keep
+a copy, or to move to a new phone, make a backup file (see Backup above) and
+restore it there.
+
+## Your rights
+
+The only personal data that ever reaches the developer is a feedback mail you
+chose to send. For that, you have the rights the GDPR gives you: to learn what
+is held about you, to have it corrected or deleted, to restrict or object to
+its use, and to receive it in a usable form. Write to the address below. You
+can also lodge a complaint with a data protection supervisory authority.
 
 ## Children
 
@@ -185,6 +201,8 @@ If a future version of Gymfy ever collects anything, this page will be updated
 before that version ships, and the change will be described in the release
 notes rather than made quietly.
 
-## Contact
+## Who is responsible, and contact
 
-gymfy.dev@gmail.com
+Gymfy is developed and published by Joshua Mitry, who is the controller
+responsible for it under the EU General Data Protection Regulation (GDPR).
+Questions about this policy or about your data go to gymfy.dev@gmail.com.
