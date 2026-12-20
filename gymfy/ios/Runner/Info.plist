@@ -24,6 +24,15 @@
 		<string>????</string>
 		<key>CFBundleVersion</key>
 		<string>$(FLUTTER_BUILD_NUMBER)</string>
+		<!--
+		Gymfy has no networking code, so it uses no encryption beyond what
+		iOS itself provides, and is exempt from US export rules. Declaring it
+		here answers App Store Connect's export compliance question for every
+		build; without it each TestFlight build waits on "Missing Compliance"
+		until the question is answered by hand.
+	-->
+		<key>ITSAppUsesNonExemptEncryption</key>
+		<false/>
 		<key>LSRequiresIPhoneOS</key>
 		<true/>
 		<!--

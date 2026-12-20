@@ -4,14 +4,15 @@
 
 *English version: privacy-policy.html*
 
-Gymfy ist ein Trainingstagebuch für Android. Es hat kein Konto, keinen Server
-und keine Internetverbindung.
+Gymfy ist ein Trainingstagebuch für Android und iPhone. Es hat kein Konto,
+keinen Server und keine Internetverbindung.
 
 ## Kurz gesagt
 
 **Nichts, was du in Gymfy einträgst, verlässt dein Handy, solange du es nicht
-selbst irgendwohin schickst.** Die App enthält keinerlei Netzwerkcode und hat
-keine Internet-Berechtigung, sie kann deine Daten also gar nicht hochladen. Die
+selbst irgendwohin schickst.** Die App enthält keinerlei Netzwerkcode — auf
+Android hat sie nicht einmal die Internet-Berechtigung —, sie kann deine Daten
+also gar nicht hochladen. Die
 einzigen Wege, auf denen Daten die App verlassen, stehen unten unter „Wann
 Daten die App verlassen“, und jeden davon startest oder aktivierst du selbst.
 
@@ -21,7 +22,7 @@ Alles, was du loggst oder importierst — Trainings, Sätze, Gewichte, Übungen,
 Notizen, Körpermaße, Fortschrittsfotos, Kalorieneinträge, dein Name,
 Körpergewicht, Größe und Geburtsjahr — wird in eine Datenbank im privaten
 Speicher der App auf deinem Gerät geschrieben. Andere Apps können sie nicht
-lesen. Sie wird nie übertragen. Andere Apps sehen nur, was du ihnen selbst
+lesen. Gymfy überträgt sie nie. Andere Apps sehen nur, was du ihnen selbst
 gibst: was du über Health Connect teilst, die Dateien und Bilder aus „Wann
 Daten die App verlassen“ und die Live-Trainingsdaten, die die Gymfy-Uhr-App
 anzeigt. All das ist unten beschrieben.
@@ -40,6 +41,10 @@ dich angelegt.
 
 ## Berechtigungen, und wofür jede da ist
 
+Auf dem iPhone fragt Gymfy nur nach Benachrichtigungen und, wenn du ein Bild
+hinzufügst, nach deinen Fotos. Beim Start ausführen, Health Connect und die
+Uhr-App gibt es nur auf Android.
+
 **Benachrichtigungen** — damit der Pausentimer dich ans Ende einer Satzpause
 erinnern kann, auch wenn du in einer anderen App bist oder der Bildschirm aus
 ist, und für die Trainingsbenachrichtigung. Während ein Training läuft, zeigt
@@ -53,7 +58,8 @@ Training“ und den Countdown, ohne Buttons. Die Trainingsbenachrichtigung
 kannst du unter Einstellungen → Pausentimer ausschalten. Die App fragt nach
 der Berechtigung, wenn du ein Training startest oder zum ersten Mal einen
 Timer startest. Lehnst du ab, funktioniert die App trotzdem; du siehst den
-Countdown dann nur auf dem Bildschirm.
+Countdown dann nur auf dem Bildschirm. Auf dem iPhone gibt es keine
+Trainingsbenachrichtigung: Gymfy meldet dort nur das Ende einer Pause.
 
 **Beim Start ausführen** (`RECEIVE_BOOT_COMPLETED`) — damit eine bereits
 geplante Pausen-Erinnerung einen Neustart des Handys mitten im Training
@@ -108,7 +114,7 @@ am meisten trainierten Muskeln, jeweils im Vergleich zum Zeitraum davor. Sonst
 wird nichts angehängt. Wo Teilen nicht möglich ist, bietet Gymfy an, das Bild
 stattdessen an einem Ort deiner Wahl zu speichern.
 
-**Wear-OS-Uhr** — nur wenn du die Gymfy-Uhr-App auf einer Uhr installierst,
+**Wear-OS-Uhr** (nur Android) — nur wenn du die Gymfy-Uhr-App auf einer Uhr installierst,
 die mit deinem Handy gekoppelt ist. Während ein Training läuft, schickt das
 Handy der Uhr den Namen des Trainings, die aktuelle Übung, den aktuellen Satz
 und wie viele Sätze du schon geloggt hast, Gewicht und Wiederholungen des
@@ -195,12 +201,19 @@ Health Connect hast eintragen lassen. Die bleiben dort, bis du sie löschst
 nichts anzufordern und niemanden, bei dem man es anfordern könnte. Einzelne
 Einträge kannst du jederzeit in der App löschen.
 
-Weil es keinen Server gibt, **wird nichts für dich gesichert**. Gymfy nimmt
-sich außerdem aus Androids eigener Sicherung heraus: Seine Daten werden weder
-in dein Google-Konto kopiert noch mitgenommen, wenn du ein neues Handy vom
-alten aus einrichtest. Um eine Kopie zu behalten oder auf ein neues Handy
-umzuziehen, speichere eine Backup-Datei (siehe Backup oben) und stelle sie
-dort wieder her.
+Weil es keinen Server gibt, **wird nichts für dich gesichert**. Auf Android
+nimmt sich Gymfy außerdem aus Androids eigener Sicherung heraus: Seine Daten
+werden weder in dein Google-Konto kopiert noch mitgenommen, wenn du ein neues
+Handy vom alten aus einrichtest. Um eine Kopie zu behalten oder auf ein neues
+Handy umzuziehen, speichere eine Backup-Datei (siehe Backup oben) und stelle
+sie dort wieder her.
+
+**Auf dem iPhone** ist das anders: Wie die Daten jeder App gehören auch Gymfys
+Daten zu deinem iPhone-Backup — in iCloud oder auf deinem Computer —, wenn du
+das eingeschaltet hast. Apple speichert und verschlüsselt dieses Backup; Gymfy
+hat keinen Zugriff darauf. Stellst du es auf einem neuen iPhone wieder her,
+kommen Gymfys Daten mit, und wenn du Gymfy löschst, bleiben sie in Backups,
+die vorher entstanden sind.
 
 ## Deine Rechte
 

@@ -697,8 +697,14 @@ Track progress here. Update after each session.
     - Der laufende Countdown wird auf iOS **bewusst nicht** angezeigt: es gibt dort kein Gegenstück zum Android-Chronometer, eine Notification mit stehender Zeit sähe kaputt aus und müsste von Hand weggewischt werden. Der geplante "Rest over"-Alert feuert weiterhin und trägt das Feature dort allein
   - [x] Icons + Splash für iOS generiert. `remove_alpha_ios: true` — der App Store lehnt Icons mit Alphakanal ab; auf `#151821` geflacht statt auf Weiß, damit das iOS-Icon aussieht wie das Android-Icon
   - [x] Orientierung **nicht** eingeschränkt — Android tut es auch nicht, und das still auf einer Plattform zu ändern wäre eine Verhaltensänderung ohne Anlass
-  - [ ] **Auf dem Mac:** `flutter pub get` → `cd ios && pod install`. Falls CocoaPods über das Deployment Target meckert: `platform :ios, '14.0'` in `ios/Podfile` setzen (die Datei entsteht erst beim ersten Build). Dann Signing Team in Xcode wählen und auf dem iPhone starten
+  - [x] **Nur iPhone** (`TARGETED_DEVICE_FAMILY = 1`): spart iPad-Screenshots und den iPad-Test im Review. iPads laden die App im Kompatibilitätsmodus; iPad lässt sich später nachrüsten
+  - [x] **`ITSAppUsesNonExemptEncryption = NO`** in `Info.plist`: Gymfy hat keinen Netzwerkcode. Ohne den Eintrag hängt jeder TestFlight-Build auf „Missing Compliance“, bis man die Frage von Hand beantwortet
+  - [x] **iCloud-Backup bleibt an** (anders als auf Android, bewusst so entschieden): iPhone-Nutzer erwarten, dass ein neues iPhone aus dem Backup alles mitbringt, und die Android-Gründe (25-MB-Grenze, Health Connect) gibt es dort nicht. Die Datenschutzerklärung sagt das in beiden Sprachen
+  - [x] **Fastlane:** `ios/fastlane/Fastfile` mit `beta` (Build → TestFlight, Build-Nummer = letzter Upload + 1) und `release` (den getesteten TestFlight-Build zur Prüfung). Signieren über Xcode (automatisch), App Store Connect über einen API-Schlüssel in `ios/fastlane/.env` (ignoriert). Anleitung: `store/app-store.md`
+  - [ ] **Auf dem Mac:** einrichten und erster Start auf dem iPhone — `store/app-store.md`, Schritte 1–3. Dabei die Testliste dort durchgehen; der iOS-Build wurde bisher nie ausgeführt
   - [ ] Apple Developer Program (99 $/Jahr) für TestFlight und den Store. Zum reinen Testen auf dem eigenen iPhone reicht ein kostenloser Account (Provisioning läuft dann nach 7 Tagen ab)
+  - [ ] App Store Connect: App, API-Schlüssel und Pflichtangaben — `store/app-store.md`, Schritte 4–5. **Inhaltsrechte** selbst beantworten (Übungsanimationen, siehe oben)
+  - [ ] **Auto-Backup-Ordner auf iOS:** ungetestet, ob iOS den Zugriff auf einen gewählten Ordner über einen Neustart der App hält. Scheitert das Schreiben, zeigt Gymfy `backupCantWriteMessage` — und der Text spricht von Android. Nach dem Test auf dem iPhone entscheiden
 
 ### Phase 13 — Polish & Release
 - [x] App Icon + Splash Screen

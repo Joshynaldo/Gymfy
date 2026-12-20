@@ -32,3 +32,12 @@ Runner/GeneratedPluginRegistrant.*
 !default.mode2v3
 !default.pbxuser
 !default.perspectivev3
+
+# fastlane: the local API key settings and generated reports. The .p8 key
+# itself belongs outside the repository; *.p8 catches a stray copy.
+fastlane/.env
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/
+fastlane/test_output/
+*.p8
