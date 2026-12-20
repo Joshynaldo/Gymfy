@@ -4,14 +4,14 @@
 
 *Deutsche Fassung: privacy-policy.de.html*
 
-Gymfy is a workout tracker for Android. It has no account, no server and no
-internet connection.
+Gymfy is a workout tracker for Android and iPhone. It has no account, no
+server and no internet connection.
 
 ## The short version
 
 **Nothing you enter into Gymfy leaves your phone unless you send it
-somewhere.** The app contains no networking code of any kind and has no
-internet permission, so it cannot upload your data. The only ways data leaves
+somewhere.** The app contains no networking code of any kind — on Android it
+does not even have the internet permission — so it cannot upload your data. The only ways data leaves
 the app are listed under "When data leaves the app" below, and each one is
 something you start or switch on.
 
@@ -20,7 +20,7 @@ something you start or switch on.
 Everything you log or import — workouts, sets, weights, exercises, notes, body
 measurements, progress photos, calorie entries, your name, bodyweight, height
 and birth year — is written to a database inside the app's own private storage
-on your device. Other apps cannot read it. It is never transmitted. Other apps
+on your device. Other apps cannot read it. Gymfy never transmits it. Other apps
 see only what you choose to hand them: what you share through Health Connect,
 the files and pictures described under "When data leaves the app", and the
 live workout details the Gymfy watch app shows, all described below.
@@ -39,6 +39,10 @@ for you.
 
 ## Permissions, and why each one exists
 
+On iPhone, Gymfy asks only for notifications, and for your photos when you
+add a picture. Run at startup, Health Connect and the watch app exist only on
+Android.
+
 **Notifications** — so the rest timer can alert you when a set's rest is over
 while you are in another app or the screen is off, and for the workout
 notification. While a workout is running, that notification shows the
@@ -50,7 +54,8 @@ screen shows only "Workout in progress" and the countdown, with no buttons.
 You can switch the workout notification off under Settings → Rest timer. The
 app asks for the permission when you start a workout, or the first time you
 start a timer. If you decline, the app still works; you just get the
-on-screen countdown only.
+on-screen countdown only. On iPhone there is no workout notification: Gymfy
+only alerts you when a rest is over.
 
 **Run at startup (`RECEIVE_BOOT_COMPLETED`)** — so a rest alert that is already
 scheduled survives the phone restarting mid-workout. Gymfy does not run in the
@@ -99,7 +104,7 @@ streak, top exercises, records and most-trained muscles, set against the
 period before. Nothing else is attached. Where sharing is not available,
 Gymfy offers to save the picture to a location you pick instead.
 
-**Wear OS watch** — only if you install the Gymfy watch app on a watch paired
+**Wear OS watch** (Android only) — only if you install the Gymfy watch app on a watch paired
 with your phone. While a workout is running, the phone sends the watch the
 workout's name, the current exercise, which set you are on and how many you
 have logged, the next set's weight and reps, and the rest countdown. The watch
@@ -177,11 +182,17 @@ which stay there until you delete them (see Health Connect above). Gymfy has
 no copy anywhere, so there is nothing to request and nobody to request it
 from. Individual entries can be deleted inside the app at any time.
 
-Because there is no server, **nothing is backed up for you**. Gymfy also opts
-out of Android's own backup, so its data is not copied to your Google account
-and is not carried over when you set up a new phone from your old one. To keep
-a copy, or to move to a new phone, make a backup file (see Backup above) and
-restore it there.
+Because there is no server, **nothing is backed up for you**. On Android,
+Gymfy also opts out of Android's own backup, so its data is not copied to your
+Google account and is not carried over when you set up a new phone from your
+old one. To keep a copy, or to move to a new phone, make a backup file (see
+Backup above) and restore it there.
+
+**On iPhone** it is different: like every app's data, Gymfy's is part of your
+iPhone backup — in iCloud or on your computer — if you have that switched on.
+Apple stores and encrypts that backup; Gymfy has no access to it. Restoring it
+on a new iPhone brings Gymfy's data along, and deleting Gymfy does not remove
+it from backups made before.
 
 ## Your rights
 

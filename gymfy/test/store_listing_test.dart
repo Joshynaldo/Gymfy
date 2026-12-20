@@ -151,6 +151,9 @@ void main() {
         ('not encrypted', 'nicht verschlüsselt'),
         ('end-to-end encrypted', 'Ende-zu-Ende-verschlüsselt'),
         ("opts out of Android's own backup", "aus Androids eigener Sicherung"),
+        // On iPhone the data IS in the device backup; both have to say so.
+        ('**On iPhone** it is different', '**Auf dem iPhone** ist das anders'),
+        ('iPhone backup — in iCloud', 'iPhone-Backup — in iCloud'),
         ('Joshua Mitry', 'Joshua Mitry'),
         ('gymfy.dev@gmail.com', 'gymfy.dev@gmail.com'),
         ('**Export**', '**Export**'),

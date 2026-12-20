@@ -1,0 +1,136 @@
+# Gymfy — iOS releases with fastlane.
+#
+# Runs on the Mac, from gymfy/ios:
+#
+#   fastlane beta      build Gymfy and upload it to TestFlight
+#   fastlane release   submit the newest TestFlight build for App Review
+#
+# One-time setup (Xcode, the App Store Connect API key, the app record) and
+# the answers App Store Connect asks for are in gymfy/store/app-store.md.
+#
+# The version NAME comes from pubspec.yaml, the same line the Android build
+# reads. The build NUMBER is picked here: App Store Connect refuses any build
+# number it has seen before for this app, so `beta` takes the next one after
+# the newest upload instead of trusting pubspec.yaml to have been bumped.
+
+default_platform(:ios)
+
+# gymfy/, the folder with pubspec.yaml. Found by walking up rather than with a
+# fixed "../..", because fastlane runs lane code from the fastlane folder but
+# resolves action paths from the folder above it.
+def flutter_root
+  dir = Dir.pwd
+  until File.exist?(File.join(dir, "pubspec.yaml"))
+    parent = File.dirname(dir)
+    UI.user_error!("No pubspec.yaml above #{Dir.pwd}. Run fastlane from gymfy/ios.") if parent == dir
+    dir = parent
+  end
+  dir
+end
+
+# [version name, build number] from the `version: 1.0.0+1` line.
+def pubspec_version
+  text = File.read(File.join(flutter_root, "pubspec.yaml"))
+  match = text.match(/^version:\s*([^+\s]+)\+(\d+)/)
+  UI.user_error!("pubspec.yaml needs a `version: x.y.z+build` line") unless match
+  [match[1], match[2].to_i]
+end
+
+# Signs every App Store Connect call in this lane with the API key. The three
+# values come from fastlane/.env, which fastlane loads by itself and git
+# ignores (see fastlane/.env.example). The .p8 key file itself stays outside
+# the repository.
+def use_app_store_connect_key
+  %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH].each do |name|
+    next unless ENV[name].to_s.strip.empty?
+
+    UI.user_error!("#{name} is not set. Copy fastlane/.env.example to fastlane/.env and fill it in (gymfy/store/app-store.md, step 4).")
+  end
+  key_path = File.expand_path(ENV["ASC_KEY_PATH"])
+  UI.user_error!("No API key file at #{key_path}") unless File.exist?(key_path)
+
+  app_store_connect_api_key(
+    key_id: ENV["ASC_KEY_ID"],
+    issuer_id: ENV["ASC_ISSUER_ID"],
+    key_filepath: key_path
+  )
+end
+
+platform :ios do
+  desc "Build Gymfy from the committed code and upload it to TestFlight"
+  lane :beta do
+    # What goes to Apple is exactly what is in git, nothing half-edited.
+    ensure_git_status_clean
+    use_app_store_connect_key
+
+    version, pubspec_build = pubspec_version
+    # The app comes from fastlane/Appfile, for this and every call below.
+    newest_upload = latest_testflight_build_number(initial_build_number: 0)
+    build_number = [newest_upload + 1, pubspec_build].max
+    UI.message("Building Gymfy #{version} (#{build_number})")
+
+    # Writes the version and build number into the Xcode configuration and
+    # fetches the plugins. The actual compile happens in build_app below,
+    # where Xcode signs it.
+    Dir.chdir(flutter_root) do
+      sh("flutter", "pub", "get")
+      sh(
+        "flutter", "build", "ios", "--release", "--config-only",
+        "--build-name=#{version}", "--build-number=#{build_number}"
+      )
+    end
+
+    build_app(
+      workspace: "Runner.xcworkspace",
+      scheme: "Runner",
+      configuration: "Release",
+      export_method: "app-store",
+      clean: true,
+      output_directory: File.join(flutter_root, "build", "ios", "fastlane"),
+      output_name: "Gymfy-#{version}-#{build_number}.ipa",
+      # Lets Xcode create or renew the distribution certificate and profile
+      # with the Apple ID signed in under Xcode → Settings → Accounts.
+      xcargs: "-allowProvisioningUpdates",
+      export_xcargs: "-allowProvisioningUpdates"
+    )
+
+    upload_to_testflight(
+      # Apple processes the build for 10–30 minutes. No reason to keep the
+      # terminal busy for that: TestFlight mails you when it is ready.
+      skip_waiting_for_build_processing: true
+    )
+
+    UI.success("Gymfy #{version} (#{build_number}) is uploaded. TestFlight mails you once Apple has processed it.")
+  end
+
+  desc "Submit the newest TestFlight build of the pubspec version for App Review"
+  lane :release do
+    use_app_store_connect_key
+
+    version, = pubspec_version
+    # Promotes the build you already tested rather than building again, so
+    # what goes to review is byte for byte what ran on your iPhone.
+    build_number = latest_testflight_build_number(version: version)
+    UI.message("Submitting Gymfy #{version} (#{build_number}) for review")
+
+    upload_to_app_store(
+      app_version: version,
+      build_number: build_number.to_s,
+      skip_binary_upload: true,
+      # Store text, screenshots and the App Privacy answers are kept in App
+      # Store Connect itself, not in this repository.
+      skip_metadata: true,
+      skip_screenshots: true,
+      submit_for_review: true,
+      # After approval the version waits for you to press "Release" in App
+      # Store Connect. Set this to true to have it go live on approval.
+      automatic_release: false,
+      # Skips the HTML preview that would otherwise ask for confirmation.
+      force: true,
+      # precheck reads metadata, which this lane does not manage.
+      run_precheck_before_submit: false
+    )
+
+    UI.success("Gymfy #{version} (#{build_number}) is submitted. App Store Connect mails you about the review.")
+  end
+end

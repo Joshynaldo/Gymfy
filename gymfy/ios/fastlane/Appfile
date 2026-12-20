@@ -1,0 +1,4 @@
+# The app fastlane works on. Everything account-related comes from the App
+# Store Connect API key (fastlane/.env) and from the team chosen in Xcode under
+# Runner → Signing & Capabilities, so no Apple ID or team ID is kept here.
+app_identifier("de.kopten.gymfy")
