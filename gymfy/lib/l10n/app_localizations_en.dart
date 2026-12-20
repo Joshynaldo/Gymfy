@@ -456,18 +456,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Every movement, searchable by name or muscle';
 
   @override
-  String get moreCalorieLogTitle => 'Calorie log';
-
-  @override
-  String get moreCalorieLogSubtitle => 'Track meals, calories and macros';
-
-  @override
-  String get moreWeeklyTitle => 'This week';
-
-  @override
-  String get moreWeeklySubtitle => 'Calories over the last 7 days';
-
-  @override
   String get moreOneRmTitle => '1RM calculator';
 
   @override
@@ -2567,113 +2555,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get caloriesLogTitle => 'Calorie log';
-
-  @override
-  String caloriesLogLoadFailed(String error) {
-    return 'Could not load the log.\n$error';
-  }
-
-  @override
-  String get caloriesAddMeal => 'Add meal';
-
-  @override
   String get commonPreviousDay => 'Previous day';
 
   @override
   String get commonNextDay => 'Next day';
-
-  @override
-  String get caloriesNoMeals => 'No meals logged for this day yet.';
-
-  @override
-  String get caloriesMealsTitle => 'Meals';
-
-  @override
-  String caloriesLeft(int count) {
-    return '$count left';
-  }
-
-  @override
-  String caloriesOver(int count) {
-    return '$count over';
-  }
-
-  @override
-  String caloriesMacroLine(int protein, int carbs, int fat) {
-    return 'P ${protein}g • C ${carbs}g • F ${fat}g';
-  }
-
-  @override
-  String get caloriesDeleteEntry => 'Delete entry';
-
-  @override
-  String get caloriesMealLabel => 'Meal';
-
-  @override
-  String get caloriesMealHint => 'e.g. Chicken & rice';
-
-  @override
-  String get caloriesCaloriesLabel => 'Calories (kcal)';
-
-  @override
-  String get caloriesProteinLabel => 'Protein g';
-
-  @override
-  String get caloriesCarbsLabel => 'Carbs g';
-
-  @override
-  String get caloriesFatLabel => 'Fat g';
-
-  @override
-  String get caloriesWeekTitle => 'This week';
-
-  @override
-  String caloriesWeekLoadFailed(String error) {
-    return 'Could not load the week.\n$error';
-  }
-
-  @override
-  String get caloriesWeekCalories => 'Calories';
-
-  @override
-  String get caloriesWeekNothing => 'Nothing logged in the last 7 days.';
-
-  @override
-  String caloriesWeekSummary(int average, int onTarget, int logged) {
-    String _temp0 = intl.Intl.pluralLogic(
-      logged,
-      locale: localeName,
-      other: '$logged logged days',
-      one: '1 logged day',
-    );
-    return '$average kcal average • $onTarget of $_temp0 within goal';
-  }
-
-  @override
-  String caloriesWeekGoalLine(int goal) {
-    return 'Dashed line = daily goal ($goal kcal)';
-  }
-
-  @override
-  String get caloriesMacrosTitle => 'Macros';
-
-  @override
-  String get caloriesMacrosEmpty => 'Add meals with macros to see your split.';
-
-  @override
-  String get caloriesMacroProtein => 'Protein';
-
-  @override
-  String get caloriesMacroCarbs => 'Carbs';
-
-  @override
-  String get caloriesMacroFat => 'Fat';
-
-  @override
-  String caloriesMacroShare(int grams, int percent) {
-    return '${grams}g · $percent%';
-  }
 
   @override
   String get calendarTitle => 'Calendar';
@@ -3968,7 +3853,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dataExportJsonSubtitle =>
-      'Your workouts with their sets kept together, plus your body measurements and calorie log.';
+      'Your workouts with their sets kept together, plus your body measurements.';
 
   @override
   String get dataExportJsonButton => 'Save JSON';

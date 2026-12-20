@@ -19,8 +19,8 @@ Daten die App verlassen“, und jeden davon startest oder aktivierst du selbst.
 ## Was Gymfy speichert, und wo
 
 Alles, was du loggst oder importierst — Trainings, Sätze, Gewichte, Übungen,
-Notizen, Körpermaße, Fortschrittsfotos, Kalorieneinträge, dein Name,
-Körpergewicht, Größe und Geburtsjahr — wird in eine Datenbank im privaten
+Notizen, Körpermaße, Fortschrittsfotos, dein Name, Körpergewicht, Größe und
+Geburtsjahr — wird in eine Datenbank im privaten
 Speicher der App auf deinem Gerät geschrieben. Andere Apps können sie nicht
 lesen. Gymfy überträgt sie nie. Andere Apps sehen nur, was du ihnen selbst
 gibst: was du über Health Connect teilst, die Dateien und Bilder aus „Wann

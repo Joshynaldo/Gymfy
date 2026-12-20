@@ -460,19 +460,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Alle Übungen, durchsuchbar nach Name oder Muskel';
 
   @override
-  String get moreCalorieLogTitle => 'Kalorientagebuch';
-
-  @override
-  String get moreCalorieLogSubtitle =>
-      'Mahlzeiten, Kalorien und Makros tracken';
-
-  @override
-  String get moreWeeklyTitle => 'Diese Woche';
-
-  @override
-  String get moreWeeklySubtitle => 'Kalorien der letzten 7 Tage';
-
-  @override
   String get moreOneRmTitle => '1RM-Rechner';
 
   @override
@@ -2578,116 +2565,10 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get caloriesLogTitle => 'Kalorientagebuch';
-
-  @override
-  String caloriesLogLoadFailed(String error) {
-    return 'Das Tagebuch konnte nicht geladen werden.\n$error';
-  }
-
-  @override
-  String get caloriesAddMeal => 'Mahlzeit hinzufügen';
-
-  @override
   String get commonPreviousDay => 'Vorheriger Tag';
 
   @override
   String get commonNextDay => 'Nächster Tag';
-
-  @override
-  String get caloriesNoMeals =>
-      'Für diesen Tag sind noch keine Mahlzeiten eingetragen.';
-
-  @override
-  String get caloriesMealsTitle => 'Mahlzeiten';
-
-  @override
-  String caloriesLeft(int count) {
-    return '$count übrig';
-  }
-
-  @override
-  String caloriesOver(int count) {
-    return '$count zu viel';
-  }
-
-  @override
-  String caloriesMacroLine(int protein, int carbs, int fat) {
-    return 'P $protein g • KH $carbs g • F $fat g';
-  }
-
-  @override
-  String get caloriesDeleteEntry => 'Eintrag löschen';
-
-  @override
-  String get caloriesMealLabel => 'Mahlzeit';
-
-  @override
-  String get caloriesMealHint => 'z. B. Hähnchen mit Reis';
-
-  @override
-  String get caloriesCaloriesLabel => 'Kalorien (kcal)';
-
-  @override
-  String get caloriesProteinLabel => 'Protein (g)';
-
-  @override
-  String get caloriesCarbsLabel => 'KH (g)';
-
-  @override
-  String get caloriesFatLabel => 'Fett (g)';
-
-  @override
-  String get caloriesWeekTitle => 'Diese Woche';
-
-  @override
-  String caloriesWeekLoadFailed(String error) {
-    return 'Die Woche konnte nicht geladen werden.\n$error';
-  }
-
-  @override
-  String get caloriesWeekCalories => 'Kalorien';
-
-  @override
-  String get caloriesWeekNothing =>
-      'In den letzten 7 Tagen nichts eingetragen.';
-
-  @override
-  String caloriesWeekSummary(int average, int onTarget, int logged) {
-    String _temp0 = intl.Intl.pluralLogic(
-      logged,
-      locale: localeName,
-      other: '$logged eingetragenen Tagen',
-      one: '1 eingetragenen Tag',
-    );
-    return 'Ø $average kcal • $onTarget von $_temp0 im Ziel';
-  }
-
-  @override
-  String caloriesWeekGoalLine(int goal) {
-    return 'Gestrichelte Linie = Tagesziel ($goal kcal)';
-  }
-
-  @override
-  String get caloriesMacrosTitle => 'Makros';
-
-  @override
-  String get caloriesMacrosEmpty =>
-      'Trag Mahlzeiten mit Makros ein, um deine Verteilung zu sehen.';
-
-  @override
-  String get caloriesMacroProtein => 'Protein';
-
-  @override
-  String get caloriesMacroCarbs => 'Kohlenhydrate';
-
-  @override
-  String get caloriesMacroFat => 'Fett';
-
-  @override
-  String caloriesMacroShare(int grams, int percent) {
-    return '$grams g · $percent %';
-  }
 
   @override
   String get calendarTitle => 'Kalender';
@@ -3987,7 +3868,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get dataExportJsonSubtitle =>
-      'Deine Trainings samt ihren Sätzen, dazu deine Körpermaße und dein Kalorientagebuch.';
+      'Deine Trainings samt ihren Sätzen, dazu deine Körpermaße.';
 
   @override
   String get dataExportJsonButton => 'JSON speichern';

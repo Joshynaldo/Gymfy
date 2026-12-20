@@ -45,18 +45,6 @@ class MoreScreen extends ConsumerWidget {
       route: '/exercises',
     ),
     _Tool(
-      glyph: MockupGlyph.calories,
-      title: l10n.moreCalorieLogTitle,
-      subtitle: l10n.moreCalorieLogSubtitle,
-      route: '/more/calories',
-    ),
-    _Tool(
-      glyph: MockupGlyph.weekly,
-      title: l10n.moreWeeklyTitle,
-      subtitle: l10n.moreWeeklySubtitle,
-      route: '/more/weekly',
-    ),
-    _Tool(
       glyph: MockupGlyph.oneRm,
       title: l10n.moreOneRmTitle,
       subtitle: l10n.moreOneRmSubtitle,

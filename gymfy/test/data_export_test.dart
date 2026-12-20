@@ -226,7 +226,7 @@ void main() {
       expect(json['workouts'], hasLength(2));
     });
 
-    test('carries measurements and meals as well', () {
+    test('carries measurements as well, and no meals any more', () {
       final json =
           jsonDecode(
                 toJson(
@@ -243,16 +243,6 @@ void main() {
                         legsCm: null,
                       ),
                     ],
-                    meals: [
-                      (
-                        date: DateTime(2026, 8, 24),
-                        name: 'Chicken & rice',
-                        calories: 650,
-                        protein: 50,
-                        carbs: 70,
-                        fat: 12,
-                      ),
-                    ],
                   ),
                 ),
               )
@@ -265,7 +255,9 @@ void main() {
       // null reads as a failed measurement rather than a skipped one.
       expect(measurement.containsKey('chestCm'), isFalse);
 
-      expect(((json['meals'] as List).single as Map)['name'], 'Chicken & rice');
+      // The calorie log is gone; an empty `meals` list would suggest it is
+      // still there and just unused.
+      expect(json.containsKey('meals'), isFalse);
     });
 
     test('says out loud that it cannot be imported back', () {
@@ -353,7 +345,7 @@ void main() {
       expect((await export.load()).sets, isEmpty);
     });
 
-    test('includes measurements and meals', () async {
+    test('includes measurements', () async {
       await db
           .into(db.bodyMeasurements)
           .insert(
@@ -362,20 +354,10 @@ void main() {
               weightKg: const Value(84.2),
             ),
           );
-      await db
-          .into(db.calorieEntries)
-          .insert(
-            CalorieEntriesCompanion.insert(
-              date: DateTime(2026, 8, 24),
-              name: 'Chicken & rice',
-              calories: const Value(650),
-            ),
-          );
 
       final data = await export.load();
 
       expect(data.measurements, hasLength(1));
-      expect(data.meals.single.name, 'Chicken & rice');
     });
 
     test('an empty log exports nothing rather than throwing', () async {

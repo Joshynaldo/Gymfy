@@ -144,16 +144,6 @@ Future<void> populate(AppDatabase db) async {
       );
 
   await db
-      .into(db.calorieEntries)
-      .insert(
-        CalorieEntriesCompanion.insert(
-          date: DateTime(2026, 9, 2),
-          name: 'Oats, milk',
-          calories: const Value(420),
-          protein: const Value(18),
-        ),
-      );
-  await db
       .into(db.bodyMeasurements)
       .insert(
         BodyMeasurementsCompanion.insert(
@@ -310,7 +300,7 @@ void main() {
     test('records the schema it was taken from', () async {
       final payload = await repo.snapshot();
       expect(payload.schemaVersion, db.schemaVersion);
-      expect(payload.schemaVersion, 28);
+      expect(payload.schemaVersion, 29);
     });
   });
 
@@ -360,11 +350,11 @@ void main() {
 
       // Things done after the backup, which the restore must undo.
       await db
-          .into(db.calorieEntries)
+          .into(db.bodyMeasurements)
           .insert(
-            CalorieEntriesCompanion.insert(
+            BodyMeasurementsCompanion.insert(
               date: DateTime(2026, 9, 10),
-              name: 'Later snack',
+              weightKg: const Value(80.9),
             ),
           );
       await (db.delete(db.restTimers)).go();
@@ -962,6 +952,79 @@ void main() {
       },
     );
 
+    test('the v28 step leaves the calorie log out and nothing else', () {
+      final meals = BackupTable.fromRowMaps(
+        const ['id', 'date', 'name', 'calories'],
+        [
+          {'id': 1, 'date': 1756771200, 'name': 'Oats, milk', 'calories': 420},
+        ],
+      );
+      final measurements = BackupTable.fromRowMaps(
+        const ['id', 'date', 'weight_kg'],
+        [
+          {'id': 1, 'date': 1756684800, 'weight_kg': 81.3},
+        ],
+      );
+
+      final migrated = migrateBackup(
+        BackupPayload(
+          schemaVersion: 28,
+          createdAt: DateTime(2026, 9, 1),
+          tables: {'calorie_entries': meals, 'body_measurements': measurements},
+        ),
+        to: 29,
+      );
+
+      expect(migrated.schemaVersion, 29);
+      expect(migrated.tables.keys, ['body_measurements']);
+      expect(
+        jsonEncode(migrated.tables['body_measurements']!.toJson()),
+        jsonEncode(measurements.toJson()),
+      );
+    });
+
+    test('a v28 backup with meals in it restores everything else', () async {
+      // Made by the build before the calorie log went. Its meals have
+      // nowhere to go, but the restore must not call the file damaged over
+      // them, and must not lose anything else on the way.
+      await populate(db);
+      final everything = await repo.snapshot();
+      final v28 = BackupPayload(
+        schemaVersion: 28,
+        createdAt: everything.createdAt,
+        tables: {
+          ...everything.tables,
+          'calorie_entries': BackupTable.fromRowMaps(
+            const ['id', 'date', 'name', 'calories', 'protein', 'carbs', 'fat'],
+            [
+              {
+                'id': 1,
+                'date': 1756771200,
+                'name': 'Oats, milk',
+                'calories': 420,
+                'protein': 18,
+                'carbs': 60,
+                'fat': 8,
+              },
+            ],
+          ),
+        },
+      );
+      await wipe(db);
+
+      await repo.restorePayload(v28);
+
+      final restored = await repo.snapshot();
+      expect(restored.tables.keys.toSet(), everything.tables.keys.toSet());
+      for (final name in everything.tables.keys) {
+        expect(
+          jsonEncode(restored.tables[name]!.toJson()),
+          jsonEncode(everything.tables[name]!.toJson()),
+          reason: name,
+        );
+      }
+    });
+
     test('anything older than v25 is refused', () {
       expect(
         () => migrateBackup(
@@ -1169,7 +1232,7 @@ void main() {
       final summary = await repo.inspect(path);
 
       expect(summary.createdAt, DateTime(2026, 9, 5, 8, 30));
-      expect(summary.schemaVersion, 28);
+      expect(summary.schemaVersion, db.schemaVersion);
       expect(summary.workouts, 2);
       expect(summary.sets, 5);
     });

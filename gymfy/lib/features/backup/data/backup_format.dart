@@ -293,6 +293,7 @@ final Map<int, BackupPayload Function(BackupPayload)> _steps = {
   25: _from25,
   26: _from26,
   27: _from27,
+  28: _from28,
 };
 
 /// v25 → v26: the warm-up flag becomes a set type, and sessions gain their own
@@ -421,6 +422,23 @@ BackupPayload _from27(BackupPayload old) {
 
   return BackupPayload(
     schemaVersion: 28,
+    createdAt: old.createdAt,
+    tables: tables,
+    photos: old.photos,
+    exerciseImages: old.exerciseImages,
+  );
+}
+
+/// v28 → v29: the calorie log is gone. Its meals are left out, as the
+/// database migration drops them — the restore refuses a table it doesn't
+/// know, and a backup from last week must not turn into a "damaged file"
+/// because the app lost a feature since.
+BackupPayload _from28(BackupPayload old) {
+  final tables = Map<String, BackupTable>.of(old.tables)
+    ..remove('calorie_entries');
+
+  return BackupPayload(
+    schemaVersion: 29,
     createdAt: old.createdAt,
     tables: tables,
     photos: old.photos,

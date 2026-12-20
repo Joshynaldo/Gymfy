@@ -10,14 +10,8 @@ import 'chart_style.dart';
 /// [values] is parallel to [labels]; a null value means "no data for that
 /// bucket" and draws no bar at all, which is different from a real zero.
 ///
-/// An optional [goal] draws a dashed reference line. When [overGoalIsBad] is
-/// set, bars above it switch to the error colour — right for calories, where
-/// going over is a miss, but not for a metric where more is better.
-///
 /// Takes labels rather than dates so the same chart serves a week of days, a
-/// month of weeks and a year of months. It was previously seven-day-only and
-/// lived in the calories feature; the recap charts need the same thing at three
-/// different resolutions, and two near-identical charts would drift apart.
+/// month of weeks and a year of months.
 class SimpleBarChart extends ConsumerWidget {
   const SimpleBarChart({
     super.key,
@@ -26,8 +20,6 @@ class SimpleBarChart extends ConsumerWidget {
     required this.maxY,
     required this.yLabel,
     required this.tooltip,
-    this.goal,
-    this.overGoalIsBad = false,
     this.highlightLast = true,
     this.barWidth = 16,
     this.muted = false,
@@ -44,9 +36,6 @@ class SimpleBarChart extends ConsumerWidget {
 
   /// Builds the tooltip text for the bucket at the given index.
   final String Function(int index) tooltip;
-
-  final double? goal;
-  final bool overGoalIsBad;
 
   /// Picks out the last bucket — "now" — in the accent colour. On by default
   /// because every chart here ends at the present.
@@ -84,9 +73,7 @@ class SimpleBarChart extends ConsumerWidget {
                     // Clamp so a huge outlier stays inside the plot area.
                     toY: values[i]!.clamp(0.0, maxY),
                     width: barWidth,
-                    color: overGoalIsBad && goal != null && values[i]! > goal!
-                        ? theme.colorScheme.error
-                        : muted
+                    color: muted
                         ? theme.colorScheme.onSurface.withValues(alpha: 0.3)
                         : accent,
                     borderRadius: const BorderRadius.vertical(
@@ -103,17 +90,6 @@ class SimpleBarChart extends ConsumerWidget {
           getDrawingHorizontalLine: (_) => chartGridLine(context),
         ),
         borderData: FlBorderData(show: false),
-        extraLinesData: ExtraLinesData(
-          horizontalLines: [
-            if (goal != null && goal! <= maxY)
-              HorizontalLine(
-                y: goal!,
-                color: theme.colorScheme.onSurfaceVariant,
-                strokeWidth: 1,
-                dashArray: const [6, 4],
-              ),
-          ],
-        ),
         titlesData: FlTitlesData(
           topTitles: const AxisTitles(
             sideTitles: SideTitles(showTitles: false),

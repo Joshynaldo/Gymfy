@@ -1,4 +1,4 @@
-// The progress, rank, goals, review, calorie, backup, export, import and
+// The progress, rank, goals, review, backup, export, import and
 // Health Connect screens laid out in German at phone width — at the default
 // text size and at 130%.
 //
@@ -20,7 +20,6 @@ import 'package:gymfy/features/calculator/data/ranked_lifts.dart';
 import 'package:gymfy/features/calculator/data/strength_standards.dart';
 import 'package:gymfy/features/calculator/screens/one_rm_calculator_screen.dart';
 import 'package:gymfy/features/calculator/screens/strength_rank_screen.dart';
-import 'package:gymfy/features/calories/screens/calorie_log_screen.dart';
 import 'package:gymfy/features/data_export/screens/export_screen.dart';
 import 'package:gymfy/features/exercises/data/exercise_names.dart';
 import 'package:gymfy/features/goals/data/goal_progress.dart';
@@ -403,19 +402,6 @@ void main() {
 
         expect(find.text('Nimm deinen Verlauf mit'), findsOneWidget);
         expect(find.text('Datei auswählen'), findsOneWidget);
-      });
-
-      testWidgets('the calorie log fits its summary and macros', (
-        tester,
-      ) async {
-        expect(
-          await pumpGerman(tester, const CalorieLogScreen(), scale: scale),
-          isNull,
-        );
-
-        expect(find.text('Heute'), findsOneWidget);
-        expect(find.text('Makros'), findsOneWidget);
-        expect(find.text('Mahlzeit hinzufügen'), findsOneWidget);
       });
 
       testWidgets('the measurements fit their rows', (tester) async {

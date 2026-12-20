@@ -18,8 +18,8 @@ something you start or switch on.
 ## What Gymfy stores, and where
 
 Everything you log or import — workouts, sets, weights, exercises, notes, body
-measurements, progress photos, calorie entries, your name, bodyweight, height
-and birth year — is written to a database inside the app's own private storage
+measurements, progress photos, your name, bodyweight, height and birth year —
+is written to a database inside the app's own private storage
 on your device. Other apps cannot read it. Gymfy never transmits it. Other apps
 see only what you choose to hand them: what you share through Health Connect,
 the files and pictures described under "When data leaves the app", and the

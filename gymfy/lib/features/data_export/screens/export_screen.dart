@@ -109,8 +109,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   Future<void> _exportJson() => _save(
     extension: 'json',
     build: toJson,
-    // JSON carries measurements and meals too, so it can be worth saving even
-    // with no workouts logged.
+    // JSON carries measurements too, so it can be worth saving even with no
+    // workouts logged.
     emptyMessage: context.l10n.dataExportNothing,
   );
 
@@ -148,7 +148,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   /// their time and looks like the export is broken.
   bool _isEmpty(ExportData data, String extension) {
     if (extension == 'csv') return data.sets.isEmpty;
-    return data.sets.isEmpty && data.measurements.isEmpty && data.meals.isEmpty;
+    return data.sets.isEmpty && data.measurements.isEmpty;
   }
 
   /// The strings for messages said after an await. [_say] checks [mounted]

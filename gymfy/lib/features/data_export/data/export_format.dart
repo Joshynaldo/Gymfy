@@ -55,27 +55,12 @@ typedef ExportMeasurement = ({
   double? legsCm,
 });
 
-/// One logged meal, for the JSON export.
-typedef ExportMeal = ({
-  DateTime date,
-  String name,
-  int calories,
-  int protein,
-  int carbs,
-  int fat,
-});
-
 /// Everything the exporter reads.
 class ExportData {
-  const ExportData({
-    required this.sets,
-    this.measurements = const [],
-    this.meals = const [],
-  });
+  const ExportData({required this.sets, this.measurements = const []});
 
   final List<ExportSet> sets;
   final List<ExportMeasurement> measurements;
-  final List<ExportMeal> meals;
 }
 
 /// Column order of the CSV. Named here so the header and the rows can't drift
@@ -203,17 +188,6 @@ String toJson(ExportData data, {DateTime? exportedAt}) {
           if (m.hipsCm != null) 'hipsCm': m.hipsCm,
           if (m.armsCm != null) 'armsCm': m.armsCm,
           if (m.legsCm != null) 'legsCm': m.legsCm,
-        },
-    ],
-    'meals': [
-      for (final meal in data.meals)
-        {
-          'date': meal.date.toIso8601String(),
-          'name': meal.name,
-          'calories': meal.calories,
-          'protein': meal.protein,
-          'carbs': meal.carbs,
-          'fat': meal.fat,
         },
     ],
   });

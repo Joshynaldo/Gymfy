@@ -4,7 +4,6 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../models/app_setting.dart';
 import '../models/body_measurement.dart';
-import '../models/calorie_entry.dart';
 import '../models/exercise.dart';
 import '../models/goal.dart';
 import '../models/progress_photo.dart';
@@ -29,7 +28,6 @@ part 'app_database.g.dart';
     WorkoutSessions,
     LoggedSets,
     SessionExercises,
-    CalorieEntries,
     BodyMeasurements,
     ProgressPhotos,
     TestedOneRms,
@@ -46,7 +44,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 28;
+  int get schemaVersion => 29;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -69,13 +67,9 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(workoutSessions);
         await m.createTable(loggedSets);
       }
-      // v5 added the calorie and habit tables. The habit ones are no longer
-      // created at all: v17 removed the feature, so a device coming from v4
-      // would only be building two tables to drop them again twelve steps
-      // later.
-      if (from < 5) {
-        await m.createTable(calorieEntries);
-      }
+      // v5 added the calorie and habit tables. Neither is created any more:
+      // v17 removed the habit tracker and v29 the calorie log, so a device
+      // coming from v4 would only be building tables to drop them again.
       // v6 adds the body-measurements table.
       if (from < 6) {
         await m.createTable(bodyMeasurements);
@@ -354,6 +348,15 @@ class AppDatabase extends _$AppDatabase {
             'WHERE superset_group IS NULL AND workout_exercise_id IS NOT NULL',
           );
         });
+      }
+      // v29 removes the calorie log. It is becoming an app of its own, and a
+      // workout tracker that also half-tracks food did neither well.
+      //
+      // This DELETES any meals logged on the device — nothing else in the app
+      // reads them. IF EXISTS because a device coming from before v5 never
+      // had the table.
+      if (from < 29) {
+        await customStatement('DROP TABLE IF EXISTS calorie_entries');
       }
     },
     // SQLite doesn't enforce foreign keys unless we turn them on per
