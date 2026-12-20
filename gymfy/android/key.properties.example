@@ -14,7 +14,11 @@
 #
 # Back up that .jks file and its passwords somewhere that is not this
 # machine. Without them no update of Gymfy reaches Play until that reset.
-storeFile=C:\Users\Joshua\gymfy-upload.jks
+#
+# Use forward slashes below. Java reads a backslash in this file as an escape,
+# so C:\Users\... would arrive as C:Users... and the build would not find the
+# key. For the same reason, keep backslashes out of the passwords.
+storeFile=C:/Users/Joshua/gymfy-upload.jks
 storePassword=
 keyAlias=upload
 keyPassword=
