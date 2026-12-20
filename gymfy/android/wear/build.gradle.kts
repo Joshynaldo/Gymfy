@@ -1,3 +1,5 @@
+import java.util.Properties
+
 // The Wear OS companion, as its OWN module.
 //
 // This is the difference from Phase 11, which was deleted. Those home-screen
@@ -16,6 +18,27 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// The same upload key as the phone app (see android/key.properties.example):
+// Play only pairs a watch build with its phone app when both carry the same
+// package name AND the same signature.
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties: Properties? = if (keystorePropertiesFile.exists()) {
+    Properties().apply { keystorePropertiesFile.inputStream().use { load(it) } }
+} else {
+    null
+}
+
+// The version comes from pubspec.yaml, like the phone app's, so one bump
+// there moves both. The version CODE cannot be the same number, though: Play
+// refuses a version code that any earlier upload of this package already
+// used, phone or watch. So the watch counts from WEAR_VERSION_CODE_OFFSET up:
+// phone build 7 is watch build 1_000_007. The phone will not reach a million
+// builds, so the two ranges never meet.
+val WEAR_VERSION_CODE_OFFSET = 1_000_000
+val pubspecVersion: MatchResult = Regex("""(?m)^version:\s*([^+\s]+)\+(\d+)""")
+    .find(rootProject.file("../pubspec.yaml").readText())
+    ?: error("pubspec.yaml needs a `version: x.y.z+build` line for the Wear build")
+
 android {
     namespace = "de.kopten.gymfy.wear"
     compileSdk = 36
@@ -31,8 +54,21 @@ android {
         // watch on the wrist here is the thing worth supporting.
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = WEAR_VERSION_CODE_OFFSET + pubspecVersion.groupValues[2].toInt()
+        versionName = pubspecVersion.groupValues[1]
+    }
+
+    signingConfigs {
+        create("release") {
+            // Only wired up when android/key.properties exists, exactly as in
+            // :app. Neither that file nor the .jks it names is in git.
+            if (keystoreProperties != null) {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = keystoreProperties.getProperty("storeFile")?.let { file(it) }
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
+        }
     }
 
     compileOptions {
@@ -46,10 +82,15 @@ android {
 
     buildTypes {
         release {
-            // Same story as the phone app: signed with the debug key until
-            // android/key.properties exists. A watch APK must be signed with
-            // the SAME key as the phone app or Play will not pair them.
-            signingConfig = signingConfigs.getByName("debug")
+            // Same fallback as the phone app: the debug key until
+            // android/key.properties exists. A debug-signed watch bundle is
+            // rejected by Play and would not pair with the phone app anyway.
+            signingConfig = if (keystoreProperties != null) {
+                signingConfigs.getByName("release")
+            } else {
+                println("WARNING Gymfy Wear: no android/key.properties — signing release with the DEBUG key. This build cannot be uploaded to Play.")
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

@@ -1,15 +1,19 @@
 # Copy to android/key.properties and fill in. That file is gitignored: the
-# upload key is what proves an update comes from you, and there is no way to
-# revoke a leaked one on an already-published app.
+# upload key is what proves an update comes from you. Play App Signing keeps
+# the real app-signing key at Google, so a leaked or lost upload key can be
+# replaced, but only through an upload-key reset in Play Console that takes
+# days, and anyone holding a leaked key can upload until then.
 #
-# Create the keystore once (keytool ships with the JDK that Android Studio
-# installs):
+# Create the keystore once (keytool ships with every JDK). One line, so it
+# runs as-is in PowerShell and in cmd; it asks for the passwords itself:
 #
-#   keytool -genkey -v -keystore %USERPROFILE%\gymfy-upload.jks ^
-#     -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+#   keytool -genkey -v -keystore C:\Users\Joshua\gymfy-upload.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias upload
 #
-# Back up that .jks file somewhere that is not this machine. Losing it means
-# losing the ability to update Gymfy on Play.
+# The same key signs the phone app (:app) and the watch app (:wear): Play only
+# pairs the two when both carry the same signature.
+#
+# Back up that .jks file and its passwords somewhere that is not this
+# machine. Without them no update of Gymfy reaches Play until that reset.
 storeFile=C:\Users\Joshua\gymfy-upload.jks
 storePassword=
 keyAlias=upload
