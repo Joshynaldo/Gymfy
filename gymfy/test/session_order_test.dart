@@ -227,7 +227,107 @@ void main() {
       final entries = await sessions.watchSessionExercises(id).first;
       final sets = await sessions.watchSessionSets(id).first;
       expect(currentSessionEntry(entries, sets)?.exercise.id, 'curl');
-      expect(isEntryDone(entries.first, sets, order: entries), isTrue);
+      expect(isEntryDone(entries.first, sets), isTrue);
+    });
+
+    test('swapped away untouched and added back, it is to do again', () async {
+      await plans.addExerciseToDay(dayId, 'bench');
+      final id = await sessions.startSession(dayId: dayId, name: 'Push');
+      final bench = (await sessions.watchSessionExercises(id).first).single;
+      await sessions.swapExercise(
+        sessionExerciseId: bench.row.id,
+        exerciseId: 'dip',
+      );
+      await sessions.addExercises(id, ['bench']);
+
+      final entries = await sessions.watchSessionExercises(id).first;
+      expect(entries.map((e) => e.exercise.id), ['dip', 'bench']);
+      expect(isEntryDone(entries.last, const []), isFalse);
+    });
+
+    test('nor is it in a free workout, which has no plan slots', () async {
+      final id = await sessions.startFreeSession(name: 'Free');
+      await sessions.addExercises(id, ['bench', 'curl']);
+      await logOne(id, 'bench');
+      final bench = (await sessions.watchSessionExercises(id).first).first;
+
+      await sessions.swapExercise(
+        sessionExerciseId: bench.row.id,
+        exerciseId: 'dip',
+      );
+
+      final entries = await sessions.watchSessionExercises(id).first;
+      final sets = await sessions.watchSessionSets(id).first;
+      expect(entries.map((e) => e.exercise.id), ['bench', 'dip', 'curl']);
+      expect(currentSessionEntry(entries, sets)?.exercise.id, 'dip');
+    });
+
+    test('nor is it once the swap is saved to the plan', () async {
+      // Saving rewrites the slot, so it no longer names the bench.
+      await plans.addExerciseToDay(dayId, 'bench');
+      await plans.addExerciseToDay(dayId, 'curl');
+      final id = await sessions.startSession(dayId: dayId, name: 'Push');
+      await logOne(id, 'bench');
+      final bench = (await sessions.watchSessionExercises(id).first).first;
+
+      await sessions.swapExercise(
+        sessionExerciseId: bench.row.id,
+        exerciseId: 'dip',
+      );
+      await plans.replacePlannedExercise(bench.planned!.id, 'dip');
+
+      final entries = await sessions.watchSessionExercises(id).first;
+      final sets = await sessions.watchSessionSets(id).first;
+      expect(currentSessionEntry(entries, sets)?.exercise.id, 'dip');
+    });
+
+    test('nor is it when only its warm-up was logged', () async {
+      await plans.addExerciseToDay(dayId, 'bench');
+      final id = await sessions.startSession(dayId: dayId, name: 'Push');
+      await sessions.logSet(
+        sessionId: id,
+        exerciseId: 'bench',
+        setNumber: 1,
+        weight: 20,
+        reps: 10,
+        setType: SetType.warmup,
+      );
+      final bench = (await sessions.watchSessionExercises(id).first).single;
+
+      await sessions.swapExercise(
+        sessionExerciseId: bench.row.id,
+        exerciseId: 'dip',
+      );
+
+      final entries = await sessions.watchSessionExercises(id).first;
+      final sets = await sessions.watchSessionSets(id).first;
+      expect(currentSessionEntry(entries, sets)?.exercise.id, 'dip');
+    });
+
+    test('swapping the kept exercise in turn gives real work to do', () async {
+      // The bench is a leftover; swapping *it* for the row puts the row on
+      // the list to be done, not as a second leftover.
+      final id = await sessions.startFreeSession(name: 'Free');
+      await sessions.addExercises(id, ['bench']);
+      await logOne(id, 'bench');
+      final bench = (await sessions.watchSessionExercises(id).first).single;
+      await sessions.swapExercise(
+        sessionExerciseId: bench.row.id,
+        exerciseId: 'dip',
+      );
+      final kept = (await sessions.watchSessionExercises(id).first).first;
+      expect(kept.exercise.id, 'bench');
+
+      await sessions.swapExercise(
+        sessionExerciseId: kept.row.id,
+        exerciseId: 'row',
+      );
+      await logOne(id, 'row');
+
+      final entries = await sessions.watchSessionExercises(id).first;
+      final sets = await sessions.watchSessionSets(id).first;
+      expect(entries.map((e) => e.exercise.id), ['bench', 'row', 'dip']);
+      expect(currentSessionEntry(entries, sets)?.exercise.id, 'row');
     });
   });
 

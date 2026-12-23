@@ -356,7 +356,7 @@ class _ActiveWorkoutViewState extends ConsumerState<_ActiveWorkoutView> {
     List<LoggedSet> sets,
     Map<String, List<LoggedSet>> setsByExercise,
   ) {
-    bool isDone(SessionExerciseEntry e) => isEntryDone(e, sets, order: planned);
+    bool isDone(SessionExerciseEntry e) => isEntryDone(e, sets);
 
     final allDone = [
       // Only where something was planned: a free workout has no plan to be
@@ -820,14 +820,11 @@ class _ActiveWorkoutViewState extends ConsumerState<_ActiveWorkoutView> {
 
     final entries = await ref.read(sessionExercisesProvider(id).future);
     if (!context.mounted) return;
-    // The same test the card and Up next use, so the leftover of a one-off
-    // swap is not counted as an exercise still short of its sets — and only
-    // over planned slots: an exercise added on the day has a 3-set stand-in,
-    // not a plan, and "planned sets left" would be untrue of it.
+    // The same test the card and Up next use — and only over planned slots:
+    // an exercise added on the day has a 3-set stand-in, not a plan, and
+    // "planned sets left" would be untrue of it.
     final short = entries
-        .where(
-          (e) => e.planned != null && !isEntryDone(e, sets, order: entries),
-        )
+        .where((e) => e.planned != null && !isEntryDone(e, sets))
         .length;
     if (short > 0 && !await _confirmFinishEarly(context, short)) return;
     if (!context.mounted) return;

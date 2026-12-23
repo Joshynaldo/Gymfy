@@ -5593,10 +5593,10 @@ abstract class AppLocalizations {
   /// **'Gymfy can\'t write there'**
   String get backupCantWriteTitle;
 
-  /// Documents and Download are Android's folder names. folder is a path.
+  /// Shown on Android and iPhone, so it names neither. Documents and Download are Android's folder names. folder is a path.
   ///
   /// In en, this message translates to:
-  /// **'Android only lets Gymfy save into some folders. Try a folder inside Documents or Download — or use Gymfy\'s own folder, which always works but is deleted if you uninstall the app:\n\n{folder}'**
+  /// **'Your phone only lets Gymfy save into some folders. Try another one, such as a folder inside Documents or Download — or use Gymfy\'s own folder, which always works but is deleted if you uninstall the app:\n\n{folder}'**
   String backupCantWriteMessage(String folder);
 
   /// No description provided for @backupUseAppFolder.

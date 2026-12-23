@@ -48,6 +48,7 @@ SessionExerciseEntry _entry(Exercise exercise, int position) =>
         exerciseId: exercise.id,
         position: position,
         workoutExerciseId: position + 100,
+        swappedAway: false,
       ),
       exercise: exercise,
       planned: WorkoutExercise(

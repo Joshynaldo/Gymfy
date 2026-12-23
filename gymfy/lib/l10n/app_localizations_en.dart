@@ -3726,7 +3726,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String backupCantWriteMessage(String folder) {
-    return 'Android only lets Gymfy save into some folders. Try a folder inside Documents or Download — or use Gymfy\'s own folder, which always works but is deleted if you uninstall the app:\n\n$folder';
+    return 'Your phone only lets Gymfy save into some folders. Try another one, such as a folder inside Documents or Download — or use Gymfy\'s own folder, which always works but is deleted if you uninstall the app:\n\n$folder';
   }
 
   @override

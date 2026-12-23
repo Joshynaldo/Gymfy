@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../l10n/l10n.dart';
+import '../../../shared/database/repeated_plan_slots.dart';
 
 /// The file extension a full backup is saved under.
 ///
@@ -294,6 +295,7 @@ final Map<int, BackupPayload Function(BackupPayload)> _steps = {
   26: _from26,
   27: _from27,
   28: _from28,
+  29: _from29,
 };
 
 /// v25 → v26: the warm-up flag becomes a set type, and sessions gain their own
@@ -439,6 +441,42 @@ BackupPayload _from28(BackupPayload old) {
 
   return BackupPayload(
     schemaVersion: 29,
+    createdAt: old.createdAt,
+    tables: tables,
+    photos: old.photos,
+    exerciseImages: old.exerciseImages,
+  );
+}
+
+/// v29 → v30: plan entries that exactly repeat another one in their day go,
+/// by the same rule as on the device ([repeatedPlanSlots]). Which exercise was
+/// swapped away is new and has a default, so it simply stays absent.
+BackupPayload _from29(BackupPayload old) {
+  final tables = Map<String, BackupTable>.of(old.tables);
+
+  final slots = tables['workout_exercises'];
+  final repeats = repeatedPlanSlots(slots?.rowMaps ?? const []);
+  if (slots != null && repeats.isNotEmpty) {
+    tables['workout_exercises'] = BackupTable.fromRowMaps(slots.columns, [
+      for (final row in slots.rowMaps)
+        if (!repeats.containsKey(row['id'])) row,
+    ]);
+    final entries = tables['session_exercises'];
+    if (entries != null) {
+      tables['session_exercises'] = BackupTable.fromRowMaps(entries.columns, [
+        for (final row in entries.rowMaps)
+          {
+            ...row,
+            'workout_exercise_id':
+                repeats[row['workout_exercise_id']] ??
+                row['workout_exercise_id'],
+          },
+      ]);
+    }
+  }
+
+  return BackupPayload(
+    schemaVersion: 30,
     createdAt: old.createdAt,
     tables: tables,
     photos: old.photos,

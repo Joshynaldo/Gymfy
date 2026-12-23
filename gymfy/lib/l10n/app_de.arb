@@ -949,7 +949,7 @@
   "backupRestoreFailed": "Das Backup konnte nicht wiederhergestellt werden.\n{error}",
   "backupFolderPickerTitle": "Ordner für Backups",
   "backupCantWriteTitle": "Gymfy kann dort nicht speichern",
-  "backupCantWriteMessage": "Android lässt Gymfy nur in bestimmte Ordner speichern. Versuch einen Ordner in Documents oder Download – oder nimm Gymfys eigenen Ordner, der immer funktioniert, aber beim Deinstallieren der App gelöscht wird:\n\n{folder}",
+  "backupCantWriteMessage": "Dein Handy lässt Gymfy nur in bestimmte Ordner speichern. Versuch einen anderen, zum Beispiel einen Ordner in Documents oder Download – oder nimm Gymfys eigenen Ordner, der immer funktioniert, aber beim Deinstallieren der App gelöscht wird:\n\n{folder}",
   "backupUseAppFolder": "Gymfys Ordner nutzen",
   "backupFolderFailed": "Auch dieser Ordner lässt sich nicht nutzen.\n{problem}",
   "backupFolderSet": "Backups werden in {path} gespeichert",

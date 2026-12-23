@@ -62,7 +62,7 @@ SessionExerciseEntry? currentSessionEntry(
     }
   }
   for (final entry in entries) {
-    if (!isEntryDone(entry, sets, order: entries)) return entry;
+    if (!isEntryDone(entry, sets)) return entry;
   }
   return entries.last;
 }
@@ -74,19 +74,8 @@ SessionExerciseEntry? currentSessionEntry(
 /// done exercise, "Up next" lists it apart, and the notification and the
 /// watch follow the card — so all of them have to agree on what done means,
 /// and they only can if they ask the same function.
-///
-/// [order] is the session's running order, which [entry] belongs to. It is
-/// needed for an exercise swapped away after some of its sets: see
-/// [isEntryDoneAt].
-bool isEntryDone(
-  SessionExerciseEntry entry,
-  List<LoggedSet> sets, {
-  required List<SessionExerciseEntry> order,
-}) => isEntryDoneAt(
-  entry,
-  workingPhaseSets(sets, entry.exercise.id),
-  order: order,
-);
+bool isEntryDone(SessionExerciseEntry entry, List<LoggedSet> sets) =>
+    isEntryDoneAt(entry, workingPhaseSets(sets, entry.exercise.id));
 
 /// [isEntryDone], for when the working sets are already counted —
 /// [workingSets] of them, warm-ups left out.
@@ -95,42 +84,9 @@ bool isEntryDone(
 /// sets keep it in the running order as an entry with no plan slot (see
 /// `SessionRepository.swapExercise`), which on its own would ask for the
 /// 3 × 10 defaults — a target nobody planned, and work the replacement is
-/// already doing. It is recognised by the slot that still names it: a one-off
-/// swap moves the slot to the replacement without changing which exercise
-/// the slot is for.
-bool isEntryDoneAt(
-  SessionExerciseEntry entry,
-  int workingSets, {
-  required List<SessionExerciseEntry> order,
-}) =>
-    workingSets >= entry.targets.defaultSets ||
-    // Only a leftover with sets is kept by a swap, so one with none is never
-    // a leftover — whatever the running order says after a reorder.
-    (workingSets > 0 && _swappedAway(entry, order));
-
-/// Whether [entry] is the leftover of a one-off swap: no slot of its own,
-/// while an entry after it works to the slot planned for it.
-///
-/// "After" because the swap puts the leftover in front of its replacement,
-/// and anything added mid-workout goes to the end — so swapping the bench
-/// away before touching it, then adding it back later, still gives you a
-/// bench to do.
-///
-/// A stopgap. A swap saved to the plan rewrites the slot, and a free workout
-/// has no slots at all, so in both the leftover still reads as unfinished —
-/// telling it apart there needs the session to store a target of its own.
-bool _swappedAway(
-  SessionExerciseEntry entry,
-  List<SessionExerciseEntry> order,
-) {
-  if (entry.planned != null) return false;
-  final id = entry.exercise.id;
-  final at = order.indexWhere((e) => e.row.id == entry.row.id);
-  if (at == -1) return false;
-  return order
-      .skip(at + 1)
-      .any((o) => o.planned?.exerciseId == id && o.exercise.id != id);
-}
+/// already doing.
+bool isEntryDoneAt(SessionExerciseEntry entry, int workingSets) =>
+    entry.row.swappedAway || workingSets >= entry.targets.defaultSets;
 
 /// Where the card goes after a working set of [entry] is logged, and whether
 /// the rest timer starts.
@@ -158,19 +114,17 @@ bool _swappedAway(
   required Map<String, int> workingDone,
   required String? picked,
 }) {
-  bool doneAt(SessionExerciseEntry e, int sets) =>
-      isEntryDoneAt(e, sets, order: order);
-
   final step = supersetStepAfter(
     order,
     entry,
     (e) => e.supersetGroup,
-    hasSetsLeft: (e) => !doneAt(e, workingDone[e.exercise.id] ?? 0),
+    hasSetsLeft: (e) => !isEntryDoneAt(e, workingDone[e.exercise.id] ?? 0),
   );
   if (step != null) return (rests: step.rests, picked: step.next?.exercise.id);
 
   final count = workingDone[entry.exercise.id] ?? 0;
-  final finishedNow = doneAt(entry, count) && !doneAt(entry, count - 1);
+  final finishedNow =
+      isEntryDoneAt(entry, count) && !isEntryDoneAt(entry, count - 1);
   if (picked == entry.exercise.id && finishedNow) {
     return (rests: true, picked: null);
   }

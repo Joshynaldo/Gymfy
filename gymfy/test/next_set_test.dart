@@ -30,8 +30,7 @@ Exercise _exercise(
   equipment: equipment,
 );
 
-/// A running-order entry. [slotFor] names the exercise its plan slot is for,
-/// when that is not [exercise] — the replacement after a one-off swap.
+/// A running-order entry. [swappedAway] makes it what a swap leaves behind.
 SessionExerciseEntry _entry(
   Exercise exercise,
   int position, {
@@ -39,7 +38,7 @@ SessionExerciseEntry _entry(
   int reps = 8,
   bool planned = true,
   int? group,
-  String? slotFor,
+  bool swappedAway = false,
 }) => SessionExerciseEntry(
   row: SessionExercise(
     id: position + 1,
@@ -48,13 +47,14 @@ SessionExerciseEntry _entry(
     position: position,
     workoutExerciseId: planned ? position + 100 : null,
     supersetGroup: group,
+    swappedAway: swappedAway,
   ),
   exercise: exercise,
   planned: planned
       ? WorkoutExercise(
           id: position + 100,
           dayId: 1,
-          exerciseId: slotFor ?? exercise.id,
+          exerciseId: exercise.id,
           position: position,
           defaultSets: sets,
           defaultReps: reps,
@@ -139,8 +139,8 @@ void main() {
       // but nobody planned those.
       final dip = _exercise('dip');
       final order = [
-        _entry(bench, 0, planned: false),
-        _entry(dip, 1, slotFor: 'bench'),
+        _entry(bench, 0, planned: false, swappedAway: true),
+        _entry(dip, 1),
         _entry(row, 2),
       ];
       final sets = [_set('bench'), for (var i = 0; i < 3; i++) _set('dip')];
@@ -150,9 +150,7 @@ void main() {
   });
 
   group('what counts as done', () {
-    final order = [_entry(bench, 0), _entry(row, 1)];
-    bool done(List<LoggedSet> sets) =>
-        isEntryDone(order.first, sets, order: order);
+    bool done(List<LoggedSet> sets) => isEntryDone(_entry(bench, 0), sets);
 
     test('every planned working set logged', () {
       expect(done([for (var i = 0; i < 3; i++) _set('bench')]), isTrue);
@@ -174,30 +172,22 @@ void main() {
       );
     });
 
-    test('the leftover of a one-off swap is done, whatever it shows', () {
-      final dip = _exercise('dip');
-      final swapped = [
-        _entry(bench, 0, planned: false),
-        _entry(dip, 1, slotFor: 'bench'),
-      ];
+    test('what a swap left behind is done, whatever it shows', () {
+      final leftover = _entry(bench, 0, planned: false, swappedAway: true);
 
+      expect(isEntryDone(leftover, [_set('bench')]), isTrue);
+      // Warm-ups only: kept for its sets, still nobody's next exercise.
       expect(
-        isEntryDone(swapped.first, [_set('bench')], order: swapped),
+        isEntryDone(leftover, [_set('bench', type: SetType.warmup)]),
         isTrue,
       );
     });
 
-    test('but a lift added back after its swap is still to do', () {
-      // Swapped away before a single set, then added again at the end: that
-      // is a bench you mean to do.
-      final dip = _exercise('dip');
-      final order = [
-        _entry(dip, 0, slotFor: 'bench'),
-        _entry(row, 1),
-        _entry(bench, 2, planned: false),
-      ];
-
-      expect(isEntryDone(order.last, const [], order: order), isFalse);
+    test('an exercise added on the day is still to do', () {
+      expect(
+        isEntryDone(_entry(bench, 0, planned: false), [_set('bench')]),
+        isFalse,
+      );
     });
   });
 
@@ -250,8 +240,8 @@ void main() {
       // finishes it.
       final dip = _exercise('dip');
       final swapped = [
-        _entry(bench, 0, planned: false),
-        _entry(dip, 1, slotFor: 'bench'),
+        _entry(bench, 0, planned: false, swappedAway: true),
+        _entry(dip, 1),
       ];
 
       expect(after(swapped, 'bench', done: 3, picked: 'bench').picked, 'bench');

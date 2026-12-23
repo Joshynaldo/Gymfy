@@ -260,6 +260,7 @@ class SessionRepository {
   /// running order just before the replacement, as an entry of its own with no
   /// plan slot. Those sets happened; swapping the exercise away should not
   /// make them vanish from the screen while they still sit in the session.
+  /// It is marked [SessionExercises.swappedAway], so it counts as done.
   /// In a superset it goes in front of the whole group, so the replacement
   /// stays paired: the cable being taken is no reason to stop alternating.
   Future<bool> swapExercise({
@@ -286,9 +287,16 @@ class SessionRepository {
                 ..limit(1))
               .get();
 
-      await (_db.update(_db.sessionExercises)
-            ..where((t) => t.id.equals(row.id)))
-          .write(SessionExercisesCompanion(exerciseId: Value(exerciseId)));
+      await (_db.update(
+        _db.sessionExercises,
+      )..where((t) => t.id.equals(row.id))).write(
+        SessionExercisesCompanion(
+          exerciseId: Value(exerciseId),
+          // The replacement is work to do, even when what it replaces was
+          // itself left over from an earlier swap.
+          swappedAway: const Value(false),
+        ),
+      );
 
       if (logged.isNotEmpty) {
         final keptId = await _db
@@ -297,6 +305,7 @@ class SessionRepository {
               SessionExercisesCompanion.insert(
                 sessionId: row.sessionId,
                 exerciseId: row.exerciseId,
+                swappedAway: const Value(true),
               ),
             );
         // In front of the block the swapped row is part of — just the row,
