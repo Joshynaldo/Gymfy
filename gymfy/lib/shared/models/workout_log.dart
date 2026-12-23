@@ -152,4 +152,13 @@ class SessionExercises extends Table {
   /// mid-workout has no plan slot to carry a group, and pairing two exercises
   /// for one workout is no reason to rewrite the plan.
   IntColumn get supersetGroup => integer().nullable()();
+
+  /// Whether this is what is left of an exercise swapped away after some of
+  /// its sets (v30). It stays in the list with those sets, but it is not work
+  /// still to do — its replacement is doing that.
+  ///
+  /// Written down by the swap, because nothing else records it: a free
+  /// workout has no plan slot to tell it by, and saving the swap to the plan
+  /// rewrites the slot.
+  BoolColumn get swappedAway => boolean().withDefault(const Constant(false))();
 }

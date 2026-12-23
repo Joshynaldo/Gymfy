@@ -80,6 +80,7 @@ SessionExerciseEntry _entry(
     workoutExerciseId: planned?.id,
     // Copied from the slot, as starting a session does.
     supersetGroup: planned?.supersetGroup,
+    swappedAway: false,
   ),
   exercise: exercise,
   planned: planned,

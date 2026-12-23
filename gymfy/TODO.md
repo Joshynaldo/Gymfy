@@ -46,6 +46,11 @@ Track progress here. Update after each session.
   - **Für die neue App, nicht vergessen:** die Envato-Lizenz deckt **ein** End Product. Die Kalorien-App ist ein zweites — die Muscle-Map-SVGs dürfen also nicht mitwandern. Sie braucht sie nicht, aber geteilte Widgets werden gern im Ganzen kopiert
 
 ## Bugs
+- [x] **Getauschte Übung galt weiter als unfertig (Schema v30).** Wer nach dem ersten Satz tauschte, bekam die alte Übung danach wieder als nächste angeboten — im freien Workout und wenn der Tausch auch im Plan gespeichert wurde. Dasselbe, wenn erst Aufwärmsätze geloggt waren
+  - **Ursache:** nichts hielt fest, dass getauscht wurde. Die App hat es daraus erraten, dass der Plan-Platz noch die alte Übung nennt — ein freies Workout hat keine Plätze, und "im Plan speichern" schreibt den Platz um
+  - **Jetzt steht es in der Session:** `session_exercises.swapped_away`, gesetzt in `SessionRepository.swapExercise`. Das Raten in `next_set.dart` ist weg. Nur ein Workout, das beim Update gerade offen ist, zeigt eine schon vorher getauschte Übung bis zu seinem Ende als offen
+- [x] **Doppelte Übungen in alten Plänen aufgeräumt (gleiche Migration).** Aus der Zeit, bevor Duplikate abgelehnt wurden. Gelöscht wird nur eine **exakte** Wiederholung: gleicher Tag, gleiche Übung, alle Vorgaben gleich. Dieselbe Übung mit anderen Sätzen oder Wiederholungen bleibt stehen, Supersets auch — das hat jemand so geplant. Die Regel steht einmal in `shared/database/repeated_plan_slots.dart` und gilt für Gerät und Backup
+- [x] **"Android" stand auch auf dem iPhone** im Dialog "Gymfy kann dort nicht speichern". Der Text nennt jetzt kein System mehr
 - [x] **Import aus Hevy und StrengthLog — beide Meldungen bestätigt, beide behoben.** Hevy hat *null* Workouts erkannt, StrengthLog kam im Jahresraster an, aber es entstand kein auswählbarer Split
   - **Hevy: `parseImportDate` konnte das Datumsformat nicht lesen, und zwar keines davon.** Hevy exportiert das Datum in der Sprache des Handys — `"18 Sept. 2026, 16:01"`. Der Parser kannte nur ISO, Unix-Timestamps und `tt.mm.jjjj`; nach der Tagesziffer verlangte die Regex zwingend `[./-]`, dort steht aber ein Leerzeichen. Damit fiel **jede** Zeile durch die Datumsprüfung, und weil keine *Spalte* fehlte, warf nichts eine Fehlermeldung. Gemessen an der echten Datei: 1467 Zeilen rein, 0 Workouts raus
     - **Das war kein Sprachproblem.** `18 Sep 2026, 16:01` (englisch) und `Sep 18, 2026, 4:01 PM` (US) scheiterten genauso — dieser Pfad hat mit einer echten Hevy-Datei noch nie funktioniert. Aufgefallen ist es nie, weil die Test-Fixture `2026-01-15 18:00:00` schrieb, ein Format, das Hevy gar nicht ausgibt. Eine Fixture, die sich leichter liest als das, wofür sie steht, testet nichts
@@ -831,7 +836,7 @@ Ein Schema-Sprung (v25 → v26) für alles, danach vier Feature-Branches ohne we
 - [x] **% vom 1RM** — Feld im Sets-&-Reps-Dialog, gerechnet vom getesteten (sonst geschätzten) 1RM, auf ladbares Gewicht gerundet. Ohne 1RM fällt es auf den normalen Overload-Vorschlag zurück
 - [x] **Trainingsblöcke** — pro Split: Trainingswochen, Deload-Last, Startdatum, Banner "Week N of M". Deload-Wochen fließen nicht in die Overload-Historie
 - [x] Plan-Dateien tragen jetzt optional `supersetGroup` und `targetPercent` (Version bleibt 1, alte Dateien importieren weiter)
-- [ ] Offen: echtes SAF für Auto-Backup (Kotlin-Channel), Blockeinstellungen in Plan-Dateien, Duplikat-Schutz bei "Swap auch im Plan speichern", Day-Builder- und Home-Start prüfen nicht auf eine laufende Session, hinzugefügte Übungen bekommen keinen Deload-/%-Vorschlag des Blocks
+- [ ] Offen: echtes SAF für Auto-Backup (Kotlin-Channel), Blockeinstellungen in Plan-Dateien, hinzugefügte Übungen bekommen keinen Deload-/%-Vorschlag des Blocks
 
 ### Phase 7b — Calories Tracker (bereinigt) ✅
 - [x] Habit Tracker komplett entfernt — Screen, Repository, Model, Route, More-Eintrag. Schema v17 droppt `habits` + `habit_entries`. **Vorhandene Habit-Daten sind damit gelöscht** — es gibt nichts mehr, was sie liest

@@ -300,7 +300,7 @@ void main() {
     test('records the schema it was taken from', () async {
       final payload = await repo.snapshot();
       expect(payload.schemaVersion, db.schemaVersion);
-      expect(payload.schemaVersion, 29);
+      expect(payload.schemaVersion, 30);
     });
   });
 
@@ -1023,6 +1023,75 @@ void main() {
           reason: name,
         );
       }
+    });
+
+    test('the v29 step drops exact repeats from a plan', () {
+      final migrated = migrateBackup(
+        BackupPayload(
+          schemaVersion: 29,
+          createdAt: DateTime(2026, 9, 1),
+          tables: {
+            'workout_exercises': BackupTable.fromRowMaps(
+              const ['id', 'day_id', 'exercise_id', 'position', 'default_sets'],
+              [
+                for (final (id, sets) in [(10, 3), (11, 3), (12, 5)])
+                  {
+                    'id': id,
+                    'day_id': 1,
+                    'exercise_id': 'bench',
+                    'position': id,
+                    'default_sets': sets,
+                  },
+              ],
+            ),
+            'session_exercises': BackupTable.fromRowMaps(
+              const ['id', 'workout_exercise_id'],
+              [
+                {'id': 1, 'workout_exercise_id': 11},
+                {'id': 2, 'workout_exercise_id': 12},
+                {'id': 3, 'workout_exercise_id': null},
+              ],
+            ),
+          },
+        ),
+        to: 30,
+      );
+
+      expect(migrated.schemaVersion, 30);
+      expect(
+        migrated.tables['workout_exercises']!.rowMaps.map((r) => r['id']),
+        [10, 12],
+      );
+      expect(
+        migrated.tables['session_exercises']!.rowMaps.map(
+          (r) => r['workout_exercise_id'],
+        ),
+        [10, 12, null],
+      );
+    });
+
+    test('a v29 backup restores with nothing swapped away', () async {
+      await populate(db);
+      final now = await repo.snapshot();
+      final entries = now.tables['session_exercises']!;
+      final v29 = BackupPayload(
+        schemaVersion: 29,
+        createdAt: now.createdAt,
+        tables: {
+          ...now.tables,
+          'session_exercises': BackupTable.fromRowMaps([
+            for (final c in entries.columns)
+              if (c != 'swapped_away') c,
+          ], entries.rowMaps),
+        },
+      );
+      await wipe(db);
+
+      await repo.restorePayload(v29);
+
+      final restored = await db.select(db.sessionExercises).get();
+      expect(restored, hasLength(entries.rows.length));
+      expect(restored.any((e) => e.swappedAway), isFalse);
     });
 
     test('anything older than v25 is refused', () {

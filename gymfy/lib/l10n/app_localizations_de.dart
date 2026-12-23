@@ -3741,7 +3741,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String backupCantWriteMessage(String folder) {
-    return 'Android lässt Gymfy nur in bestimmte Ordner speichern. Versuch einen Ordner in Documents oder Download – oder nimm Gymfys eigenen Ordner, der immer funktioniert, aber beim Deinstallieren der App gelöscht wird:\n\n$folder';
+    return 'Dein Handy lässt Gymfy nur in bestimmte Ordner speichern. Versuch einen anderen, zum Beispiel einen Ordner in Documents oder Download – oder nimm Gymfys eigenen Ordner, der immer funktioniert, aber beim Deinstallieren der App gelöscht wird:\n\n$folder';
   }
 
   @override

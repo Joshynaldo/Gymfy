@@ -25,6 +25,7 @@ List<SessionExerciseEntry> sessionEntriesFor(
         position: index,
         workoutExerciseId: p.entry.id,
         supersetGroup: p.entry.supersetGroup,
+        swappedAway: false,
       ),
       exercise: p.exercise,
       planned: p.entry,

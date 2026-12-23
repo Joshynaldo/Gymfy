@@ -24,6 +24,9 @@ import 'package:gymfy/shared/database/app_database.dart';
 /// Undoes what version N's migration branch added. Keyed by N, applied in
 /// descending order by [rewindTo].
 const _undoVersion = <int, List<String>>{
+  // v30 also dropped exact repeats from plans. Those rows are not put back:
+  // a test that needs one adds it after winding back.
+  30: ['ALTER TABLE session_exercises DROP COLUMN swapped_away'],
   // v29 dropped the calorie log. Winding back recreates it — shaped as it
   // was, since nothing in Dart describes it any more.
   29: [
@@ -141,13 +144,13 @@ void main() {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 29);
+    expect(db.schemaVersion, 30);
   });
 
   test('every version above the oldest test target can be wound back', () {
     // Guards the helper itself: a new migration with no undo entry would make
     // every rewind test below fail with a confusing SQL error instead of this.
-    for (var v = 10; v <= 29; v++) {
+    for (var v = 10; v <= 30; v++) {
       expect(_undoVersion.keys, contains(v), reason: 'no undo for v$v');
     }
   });
@@ -1035,6 +1038,120 @@ void main() {
         });
       },
     );
+  });
+
+  group('upgrading from v29', () {
+    late File file;
+
+    /// Slot ids by name, as the fixture planned them.
+    late Map<String, int> slots;
+    late int sessionId;
+
+    setUp(() async {
+      file = _tempDatabase('v29');
+      final old = AppDatabase.forTesting(NativeDatabase(file));
+      for (final (id, name) in const [
+        ('barbell_bench_press', 'Barbell Bench Press'),
+        ('barbell_row', 'Barbell Row'),
+      ]) {
+        await old
+            .into(old.exercises)
+            .insert(
+              ExercisesCompanion.insert(
+                id: id,
+                name: name,
+                muscleIds: const ['chest'],
+              ),
+            );
+      }
+      final splitId = await old
+          .into(old.splits)
+          .insert(SplitsCompanion.insert(name: 'Upper'));
+      final dayId = await old
+          .into(old.workoutDays)
+          .insert(WorkoutDaysCompanion.insert(splitId: splitId, name: 'Upper'));
+
+      slots = {};
+      for (final (index, (name, exerciseId, sets)) in const [
+        ('bench', 'barbell_bench_press', 3),
+        ('row', 'barbell_row', 3),
+        ('bench again', 'barbell_bench_press', 3),
+        ('back-off bench', 'barbell_bench_press', 5),
+      ].indexed) {
+        slots[name] = await old
+            .into(old.workoutExercises)
+            .insert(
+              WorkoutExercisesCompanion.insert(
+                dayId: dayId,
+                exerciseId: exerciseId,
+                position: Value(index),
+                defaultSets: Value(sets),
+              ),
+            );
+      }
+
+      // From when a workout still took both copies.
+      sessionId = await old
+          .into(old.workoutSessions)
+          .insert(
+            WorkoutSessionsCompanion.insert(dayId: Value(dayId), name: 'Upper'),
+          );
+      for (final name in ['row', 'bench again']) {
+        await old
+            .into(old.sessionExercises)
+            .insert(
+              SessionExercisesCompanion.insert(
+                sessionId: sessionId,
+                exerciseId: name == 'row'
+                    ? 'barbell_row'
+                    : 'barbell_bench_press',
+                workoutExerciseId: Value(slots[name]),
+              ),
+            );
+      }
+      await rewindTo(old, 29);
+      await old.close();
+    });
+
+    test('drops only the entry that repeats another exactly', () async {
+      final upgraded = AppDatabase.forTesting(NativeDatabase(file));
+      addTearDown(upgraded.close);
+
+      final left = await (upgraded.select(
+        upgraded.workoutExercises,
+      )..orderBy([(t) => OrderingTerm(expression: t.position)])).get();
+      expect(left.map((s) => s.id), [
+        slots['bench'],
+        slots['row'],
+        // Five sets rather than three: somebody planned that.
+        slots['back-off bench'],
+      ]);
+    });
+
+    test('a session on the repeat moves to the entry that stays', () async {
+      final upgraded = AppDatabase.forTesting(NativeDatabase(file));
+      addTearDown(upgraded.close);
+
+      final entries = await upgraded.select(upgraded.sessionExercises).get();
+      expect(
+        {for (final e in entries) e.exerciseId: e.workoutExerciseId},
+        {'barbell_row': slots['row'], 'barbell_bench_press': slots['bench']},
+      );
+      // No link left pointing at a row that is gone.
+      expect(
+        await upgraded.customSelect('PRAGMA foreign_key_check').get(),
+        isEmpty,
+      );
+    });
+
+    test('nothing in a running workout counts as swapped away', () async {
+      final upgraded = AppDatabase.forTesting(NativeDatabase(file));
+      addTearDown(upgraded.close);
+
+      final entries = await upgraded.select(upgraded.sessionExercises).get();
+      expect(entries, hasLength(2));
+      expect(entries.any((e) => e.swappedAway), isFalse);
+    });
   });
 
   test('a goal is removed with the exercise it is about', () async {

@@ -11,6 +11,7 @@ import '../models/rest_timer.dart';
 import '../models/tested_one_rm.dart';
 import '../models/workout_log.dart';
 import '../models/workout_plan.dart';
+import 'repeated_plan_slots.dart';
 
 part 'app_database.g.dart';
 
@@ -44,7 +45,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 29;
+  int get schemaVersion => 30;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -358,6 +359,22 @@ class AppDatabase extends _$AppDatabase {
       if (from < 29) {
         await customStatement('DROP TABLE IF EXISTS calorie_entries');
       }
+      // v30 lets a session say which exercise was swapped away, and drops
+      // plan entries that exactly repeat another one in the same day.
+      //
+      // Existing entries all start as "not swapped away". That only matters to
+      // a workout open during the update: an exercise already swapped away in
+      // it is listed as unfinished until that workout ends.
+      if (from < 30) {
+        await transaction(() async {
+          await _addColumnOnce(
+            m,
+            sessionExercises,
+            sessionExercises.swappedAway,
+          );
+          await _dropRepeatedPlanSlots();
+        });
+      }
     },
     // SQLite doesn't enforce foreign keys unless we turn them on per
     // connection. We need them for the cascade deletes on the workout-plan
@@ -366,6 +383,26 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  /// Removes the plan entries [repeatedPlanSlots] finds.
+  ///
+  /// Sessions that point at a repeat are moved to the entry it repeats, which
+  /// has the same targets. By hand, because foreign keys are not enforced
+  /// during a migration, so nothing would clear those links for us.
+  Future<void> _dropRepeatedPlanSlots() async {
+    final slots = await customSelect('SELECT * FROM workout_exercises').get();
+    final repeats = repeatedPlanSlots([for (final s in slots) s.data]);
+    for (final MapEntry(key: repeat, value: first) in repeats.entries) {
+      await customStatement(
+        'UPDATE session_exercises SET workout_exercise_id = ? '
+        'WHERE workout_exercise_id = ?',
+        [first, repeat],
+      );
+      await customStatement('DELETE FROM workout_exercises WHERE id = ?', [
+        repeat,
+      ]);
+    }
+  }
 
   /// Whether [table] currently has [column] on disk.
   ///

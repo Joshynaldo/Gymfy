@@ -3614,6 +3614,21 @@ class $SessionExercisesTable extends SessionExercises
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _swappedAwayMeta = const VerificationMeta(
+    'swappedAway',
+  );
+  @override
+  late final GeneratedColumn<bool> swappedAway = GeneratedColumn<bool>(
+    'swapped_away',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("swapped_away" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3622,6 +3637,7 @@ class $SessionExercisesTable extends SessionExercises
     position,
     workoutExerciseId,
     supersetGroup,
+    swappedAway,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3678,6 +3694,15 @@ class $SessionExercisesTable extends SessionExercises
         ),
       );
     }
+    if (data.containsKey('swapped_away')) {
+      context.handle(
+        _swappedAwayMeta,
+        swappedAway.isAcceptableOrUnknown(
+          data['swapped_away']!,
+          _swappedAwayMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3711,6 +3736,10 @@ class $SessionExercisesTable extends SessionExercises
         DriftSqlType.int,
         data['${effectivePrefix}superset_group'],
       ),
+      swappedAway: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}swapped_away'],
+      )!,
     );
   }
 
@@ -3747,6 +3776,15 @@ class SessionExercise extends DataClass implements Insertable<SessionExercise> {
   /// mid-workout has no plan slot to carry a group, and pairing two exercises
   /// for one workout is no reason to rewrite the plan.
   final int? supersetGroup;
+
+  /// Whether this is what is left of an exercise swapped away after some of
+  /// its sets (v30). It stays in the list with those sets, but it is not work
+  /// still to do — its replacement is doing that.
+  ///
+  /// Written down by the swap, because nothing else records it: a free
+  /// workout has no plan slot to tell it by, and saving the swap to the plan
+  /// rewrites the slot.
+  final bool swappedAway;
   const SessionExercise({
     required this.id,
     required this.sessionId,
@@ -3754,6 +3792,7 @@ class SessionExercise extends DataClass implements Insertable<SessionExercise> {
     required this.position,
     this.workoutExerciseId,
     this.supersetGroup,
+    required this.swappedAway,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3768,6 +3807,7 @@ class SessionExercise extends DataClass implements Insertable<SessionExercise> {
     if (!nullToAbsent || supersetGroup != null) {
       map['superset_group'] = Variable<int>(supersetGroup);
     }
+    map['swapped_away'] = Variable<bool>(swappedAway);
     return map;
   }
 
@@ -3783,6 +3823,7 @@ class SessionExercise extends DataClass implements Insertable<SessionExercise> {
       supersetGroup: supersetGroup == null && nullToAbsent
           ? const Value.absent()
           : Value(supersetGroup),
+      swappedAway: Value(swappedAway),
     );
   }
 
@@ -3798,6 +3839,7 @@ class SessionExercise extends DataClass implements Insertable<SessionExercise> {
       position: serializer.fromJson<int>(json['position']),
       workoutExerciseId: serializer.fromJson<int?>(json['workoutExerciseId']),
       supersetGroup: serializer.fromJson<int?>(json['supersetGroup']),
+      swappedAway: serializer.fromJson<bool>(json['swappedAway']),
     );
   }
   @override
@@ -3810,6 +3852,7 @@ class SessionExercise extends DataClass implements Insertable<SessionExercise> {
       'position': serializer.toJson<int>(position),
       'workoutExerciseId': serializer.toJson<int?>(workoutExerciseId),
       'supersetGroup': serializer.toJson<int?>(supersetGroup),
+      'swappedAway': serializer.toJson<bool>(swappedAway),
     };
   }
 
@@ -3820,6 +3863,7 @@ class SessionExercise extends DataClass implements Insertable<SessionExercise> {
     int? position,
     Value<int?> workoutExerciseId = const Value.absent(),
     Value<int?> supersetGroup = const Value.absent(),
+    bool? swappedAway,
   }) => SessionExercise(
     id: id ?? this.id,
     sessionId: sessionId ?? this.sessionId,
@@ -3831,6 +3875,7 @@ class SessionExercise extends DataClass implements Insertable<SessionExercise> {
     supersetGroup: supersetGroup.present
         ? supersetGroup.value
         : this.supersetGroup,
+    swappedAway: swappedAway ?? this.swappedAway,
   );
   SessionExercise copyWithCompanion(SessionExercisesCompanion data) {
     return SessionExercise(
@@ -3846,6 +3891,9 @@ class SessionExercise extends DataClass implements Insertable<SessionExercise> {
       supersetGroup: data.supersetGroup.present
           ? data.supersetGroup.value
           : this.supersetGroup,
+      swappedAway: data.swappedAway.present
+          ? data.swappedAway.value
+          : this.swappedAway,
     );
   }
 
@@ -3857,7 +3905,8 @@ class SessionExercise extends DataClass implements Insertable<SessionExercise> {
           ..write('exerciseId: $exerciseId, ')
           ..write('position: $position, ')
           ..write('workoutExerciseId: $workoutExerciseId, ')
-          ..write('supersetGroup: $supersetGroup')
+          ..write('supersetGroup: $supersetGroup, ')
+          ..write('swappedAway: $swappedAway')
           ..write(')'))
         .toString();
   }
@@ -3870,6 +3919,7 @@ class SessionExercise extends DataClass implements Insertable<SessionExercise> {
     position,
     workoutExerciseId,
     supersetGroup,
+    swappedAway,
   );
   @override
   bool operator ==(Object other) =>
@@ -3880,7 +3930,8 @@ class SessionExercise extends DataClass implements Insertable<SessionExercise> {
           other.exerciseId == this.exerciseId &&
           other.position == this.position &&
           other.workoutExerciseId == this.workoutExerciseId &&
-          other.supersetGroup == this.supersetGroup);
+          other.supersetGroup == this.supersetGroup &&
+          other.swappedAway == this.swappedAway);
 }
 
 class SessionExercisesCompanion extends UpdateCompanion<SessionExercise> {
@@ -3890,6 +3941,7 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExercise> {
   final Value<int> position;
   final Value<int?> workoutExerciseId;
   final Value<int?> supersetGroup;
+  final Value<bool> swappedAway;
   const SessionExercisesCompanion({
     this.id = const Value.absent(),
     this.sessionId = const Value.absent(),
@@ -3897,6 +3949,7 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExercise> {
     this.position = const Value.absent(),
     this.workoutExerciseId = const Value.absent(),
     this.supersetGroup = const Value.absent(),
+    this.swappedAway = const Value.absent(),
   });
   SessionExercisesCompanion.insert({
     this.id = const Value.absent(),
@@ -3905,6 +3958,7 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExercise> {
     this.position = const Value.absent(),
     this.workoutExerciseId = const Value.absent(),
     this.supersetGroup = const Value.absent(),
+    this.swappedAway = const Value.absent(),
   }) : sessionId = Value(sessionId),
        exerciseId = Value(exerciseId);
   static Insertable<SessionExercise> custom({
@@ -3914,6 +3968,7 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExercise> {
     Expression<int>? position,
     Expression<int>? workoutExerciseId,
     Expression<int>? supersetGroup,
+    Expression<bool>? swappedAway,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3922,6 +3977,7 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExercise> {
       if (position != null) 'position': position,
       if (workoutExerciseId != null) 'workout_exercise_id': workoutExerciseId,
       if (supersetGroup != null) 'superset_group': supersetGroup,
+      if (swappedAway != null) 'swapped_away': swappedAway,
     });
   }
 
@@ -3932,6 +3988,7 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExercise> {
     Value<int>? position,
     Value<int?>? workoutExerciseId,
     Value<int?>? supersetGroup,
+    Value<bool>? swappedAway,
   }) {
     return SessionExercisesCompanion(
       id: id ?? this.id,
@@ -3940,6 +3997,7 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExercise> {
       position: position ?? this.position,
       workoutExerciseId: workoutExerciseId ?? this.workoutExerciseId,
       supersetGroup: supersetGroup ?? this.supersetGroup,
+      swappedAway: swappedAway ?? this.swappedAway,
     );
   }
 
@@ -3964,6 +4022,9 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExercise> {
     if (supersetGroup.present) {
       map['superset_group'] = Variable<int>(supersetGroup.value);
     }
+    if (swappedAway.present) {
+      map['swapped_away'] = Variable<bool>(swappedAway.value);
+    }
     return map;
   }
 
@@ -3975,7 +4036,8 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExercise> {
           ..write('exerciseId: $exerciseId, ')
           ..write('position: $position, ')
           ..write('workoutExerciseId: $workoutExerciseId, ')
-          ..write('supersetGroup: $supersetGroup')
+          ..write('supersetGroup: $supersetGroup, ')
+          ..write('swappedAway: $swappedAway')
           ..write(')'))
         .toString();
   }
@@ -10254,6 +10316,7 @@ typedef $$SessionExercisesTableCreateCompanionBuilder =
       Value<int> position,
       Value<int?> workoutExerciseId,
       Value<int?> supersetGroup,
+      Value<bool> swappedAway,
     });
 typedef $$SessionExercisesTableUpdateCompanionBuilder =
     SessionExercisesCompanion Function({
@@ -10263,6 +10326,7 @@ typedef $$SessionExercisesTableUpdateCompanionBuilder =
       Value<int> position,
       Value<int?> workoutExerciseId,
       Value<int?> supersetGroup,
+      Value<bool> swappedAway,
     });
 
 final class $$SessionExercisesTableReferences
@@ -10350,6 +10414,11 @@ class $$SessionExercisesTableFilterComposer
 
   ColumnFilters<int> get supersetGroup => $composableBuilder(
     column: $table.supersetGroup,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get swappedAway => $composableBuilder(
+    column: $table.swappedAway,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10447,6 +10516,11 @@ class $$SessionExercisesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get swappedAway => $composableBuilder(
+    column: $table.swappedAway,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$WorkoutSessionsTableOrderingComposer get sessionId {
     final $$WorkoutSessionsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -10534,6 +10608,11 @@ class $$SessionExercisesTableAnnotationComposer
 
   GeneratedColumn<int> get supersetGroup => $composableBuilder(
     column: $table.supersetGroup,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get swappedAway => $composableBuilder(
+    column: $table.swappedAway,
     builder: (column) => column,
   );
 
@@ -10647,6 +10726,7 @@ class $$SessionExercisesTableTableManager
                 Value<int> position = const Value.absent(),
                 Value<int?> workoutExerciseId = const Value.absent(),
                 Value<int?> supersetGroup = const Value.absent(),
+                Value<bool> swappedAway = const Value.absent(),
               }) => SessionExercisesCompanion(
                 id: id,
                 sessionId: sessionId,
@@ -10654,6 +10734,7 @@ class $$SessionExercisesTableTableManager
                 position: position,
                 workoutExerciseId: workoutExerciseId,
                 supersetGroup: supersetGroup,
+                swappedAway: swappedAway,
               ),
           createCompanionCallback:
               ({
@@ -10663,6 +10744,7 @@ class $$SessionExercisesTableTableManager
                 Value<int> position = const Value.absent(),
                 Value<int?> workoutExerciseId = const Value.absent(),
                 Value<int?> supersetGroup = const Value.absent(),
+                Value<bool> swappedAway = const Value.absent(),
               }) => SessionExercisesCompanion.insert(
                 id: id,
                 sessionId: sessionId,
@@ -10670,6 +10752,7 @@ class $$SessionExercisesTableTableManager
                 position: position,
                 workoutExerciseId: workoutExerciseId,
                 supersetGroup: supersetGroup,
+                swappedAway: swappedAway,
               ),
           withReferenceMapper: (p0) => p0
               .map(
