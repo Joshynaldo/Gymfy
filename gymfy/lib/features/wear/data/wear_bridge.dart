@@ -157,8 +157,15 @@ class WearBridge {
   static bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  /// The method commands arrive on, from the watch and from the buttons on
-  /// the ongoing workout notification alike — one door, one handler.
+  /// Whether commands can arrive here at all: from the watch or the workout
+  /// notification on Android, from the Live Activity's buttons on iPhone.
+  /// There is no watch app for the iPhone, so [push] stays Android's alone.
+  static bool get takesCommands =>
+      supported || (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
+
+  /// The method commands arrive on, from the watch, from the buttons on the
+  /// ongoing workout notification and from the Live Activity alike — one
+  /// door, one handler.
   static const commandMethod = 'watchCommand';
 
   /// Commands the watch can send back.
@@ -268,7 +275,7 @@ class WearBridge {
   ///
   /// Passing null clears the handler.
   void listen(Future<void> Function(String command)? onCommand) {
-    if (!supported) return;
+    if (!takesCommands) return;
     if (onCommand == null) {
       _channel.setMethodCallHandler(null);
       return;

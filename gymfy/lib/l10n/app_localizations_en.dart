@@ -422,6 +422,28 @@ class AppLocalizationsEn extends AppLocalizations {
       'Keep the current set and rest in the notification shade, with buttons to log a set and control the rest';
 
   @override
+  String get settingsLiveActivityTitle => 'Live Activity';
+
+  @override
+  String get settingsLiveActivitySubtitle =>
+      'Keep the current set and rest on the lock screen and in the Dynamic Island, with buttons to log a set and control the rest';
+
+  @override
+  String get settingsLiveDisplayTitle => 'Live display';
+
+  @override
+  String get settingsLiveDisplayOn =>
+      'On. Your phone\'s settings decide where it may appear';
+
+  @override
+  String get settingsLiveDisplayOff =>
+      'Off in your phone\'s settings. Tap to open them';
+
+  @override
+  String get settingsLiveDisplayUnknown =>
+      'If your phone has live alerts, their switch is in Gymfy\'s notification settings. Tap to open them';
+
+  @override
   String get settingsBodyDiagramTitle => 'Body diagram';
 
   @override

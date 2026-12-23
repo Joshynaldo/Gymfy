@@ -836,6 +836,42 @@ abstract class AppLocalizations {
   /// **'Keep the current set and rest in the notification shade, with buttons to log a set and control the rest'**
   String get settingsWorkoutNotificationSubtitle;
 
+  /// No description provided for @settingsLiveActivityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Live Activity'**
+  String get settingsLiveActivityTitle;
+
+  /// iPhone only. Replaces settingsWorkoutNotificationSubtitle there.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the current set and rest on the lock screen and in the Dynamic Island, with buttons to log a set and control the rest'**
+  String get settingsLiveActivitySubtitle;
+
+  /// Android 16+: the workout notification as a Live Update, in the status bar chip. iPhone: the system switch for Live Activities. Opens the phone's own settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Live display'**
+  String get settingsLiveDisplayTitle;
+
+  /// No description provided for @settingsLiveDisplayOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On. Your phone\'s settings decide where it may appear'**
+  String get settingsLiveDisplayOn;
+
+  /// No description provided for @settingsLiveDisplayOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off in your phone\'s settings. Tap to open them'**
+  String get settingsLiveDisplayOff;
+
+  /// Android 16 on a phone that does not say whether it has a live display, e.g. OnePlus and Oppo with a switch of their own.
+  ///
+  /// In en, this message translates to:
+  /// **'If your phone has live alerts, their switch is in Gymfy\'s notification settings. Tap to open them'**
+  String get settingsLiveDisplayUnknown;
+
   /// No description provided for @settingsBodyDiagramTitle.
   ///
   /// In en, this message translates to:

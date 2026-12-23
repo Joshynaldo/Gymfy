@@ -194,6 +194,21 @@
   "settingsVibrateSubtitle": "Useful with the phone in a pocket",
   "settingsWorkoutNotificationTitle": "Workout notification",
   "settingsWorkoutNotificationSubtitle": "Keep the current set and rest in the notification shade, with buttons to log a set and control the rest",
+  "settingsLiveActivityTitle": "Live Activity",
+  "settingsLiveActivitySubtitle": "Keep the current set and rest on the lock screen and in the Dynamic Island, with buttons to log a set and control the rest",
+  "@settingsLiveActivitySubtitle": {
+    "description": "iPhone only. Replaces settingsWorkoutNotificationSubtitle there."
+  },
+  "settingsLiveDisplayTitle": "Live display",
+  "@settingsLiveDisplayTitle": {
+    "description": "Android 16+: the workout notification as a Live Update, in the status bar chip. iPhone: the system switch for Live Activities. Opens the phone's own settings."
+  },
+  "settingsLiveDisplayOn": "On. Your phone's settings decide where it may appear",
+  "settingsLiveDisplayOff": "Off in your phone's settings. Tap to open them",
+  "settingsLiveDisplayUnknown": "If your phone has live alerts, their switch is in Gymfy's notification settings. Tap to open them",
+  "@settingsLiveDisplayUnknown": {
+    "description": "Android 16 on a phone that does not say whether it has a live display, e.g. OnePlus and Oppo with a switch of their own."
+  },
   "settingsBodyDiagramTitle": "Body diagram",
   "settingsBodyDiagramNotSet": "Not set — showing the male diagram, no strength ranks",
   "settingsBodyDiagramSubtitle": "{sex, select, female{Female diagram and strength standards} other{Male diagram and strength standards}}",

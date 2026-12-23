@@ -169,11 +169,12 @@ class NotificationService {
   /// the numbers to keep moving, so the time stays correct while you're in
   /// another app and even if this app gets frozen in the background.
   ///
-  /// Does nothing on iOS. There is no equivalent of the chronometer there, so
-  /// the best iOS could manage is a notification showing a time that never
+  /// Does nothing on iOS. A *notification* has no equivalent of the
+  /// chronometer there, so the best it could manage is a time that never
   /// changes — which is worse than none, because it looks broken and has to be
-  /// dismissed by hand. The scheduled "rest over" alert still fires, so the
-  /// part that matters is unaffected.
+  /// dismissed by hand. The countdown is in the Live Activity instead (iOS 17
+  /// and later, see workout_notification.dart), and the scheduled "rest over"
+  /// alert fires either way.
   Future<void> showRestRunning({
     required int seconds,
     required String exerciseName,
@@ -311,8 +312,8 @@ class NotificationService {
         ).add(Duration(seconds: seconds)),
         notificationDetails: NotificationDetails(
           android: _restOverAndroid(strings, vibrate: vibrate),
-          // On iOS this is the *only* rest notification — there's no live
-          // countdown to replace, so it carries the whole feature there.
+          // On iOS this is the *only* rest notification: it replaces no
+          // countdown, and before iOS 17 it carries the whole feature.
           iOS: _darwinAlert,
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,

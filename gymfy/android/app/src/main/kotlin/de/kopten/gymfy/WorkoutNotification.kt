@@ -4,11 +4,13 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 
 /**
  * The running workout as one ongoing notification: the exercise, the set,
@@ -27,11 +29,19 @@ import android.os.Bundle
  * it is given and knows nothing about sets or units; the English it holds is
  * only a fallback for a field that did not arrive, and "+30 s", which reads
  * the same in every language the app speaks.
+ *
+ * From Android 16 on it also asks to be a Live Update: the same notification,
+ * shown by the system as a chip in the status bar and on top of the lock
+ * screen. Manufacturers feed their own displays from the same request (Live
+ * Alerts on OnePlus and Oppo, the Now Bar on Samsung), so there is no code
+ * for any of them here. Below Android 16 it looks the way it always has.
  */
 object WorkoutNotification {
     /** Method names on the channel. Must match `WorkoutNotificationBridge` in Dart. */
     const val SHOW_METHOD = "showWorkoutNotification"
     const val CLEAR_METHOD = "clearWorkoutNotification"
+    const val LIVE_STATUS_METHOD = "liveDisplayStatus"
+    const val OPEN_LIVE_SETTINGS_METHOD = "openLiveDisplaySettings"
 
     private const val CHANNEL_ID = "workout_in_progress"
 
@@ -53,6 +63,25 @@ object WorkoutNotification {
      */
     private const val EXTRA_TAP_TO_OPEN = "de.kopten.gymfy.TAP_TO_OPEN"
 
+    // The same idea for [restOver], which runs when the process that posted
+    // the notification may be long gone: when the rest ends, whether the
+    // first button is "Log set", what the chip says without a countdown, and
+    // whether [detach] has already been here.
+    private const val EXTRA_REST_ENDS_AT = "de.kopten.gymfy.REST_ENDS_AT"
+    private const val EXTRA_HAS_LOG = "de.kopten.gymfy.HAS_LOG"
+    private const val EXTRA_CHIP = "de.kopten.gymfy.CHIP"
+    private const val EXTRA_PUBLIC_TITLE = "de.kopten.gymfy.PUBLIC_TITLE"
+    private const val EXTRA_DETACHED = "de.kopten.gymfy.DETACHED"
+
+    /**
+     * Notification.EXTRA_REQUEST_PROMOTED_ONGOING, by value: the constant
+     * only exists from Android 16's second release (36.1) on, and this
+     * project compiles against 36.0. The extra is what the system reads.
+     */
+    private const val EXTRA_REQUEST_LIVE_UPDATE = "android.requestPromotedOngoing"
+
+    private const val FALLBACK_NAME = "Workout in progress"
+
     // One request code per button, so their PendingIntents are three distinct
     // ones rather than one that each re-post overwrites.
     private const val REQUEST_LOG = 1
@@ -62,9 +91,10 @@ object WorkoutNotification {
 
     /**
      * Posts or updates the notification from the fields Dart sent: `title`,
-     * `text`, `bigText`, `subText`, `restEndsAtMs` and `logCommand`, plus the
-     * fixed words — `logLabel`, `skipRestLabel`, `tapToOpenLabel`,
-     * `channelName` and `channelDescription`.
+     * `text`, `bigText`, `subText`, `restEndsAtMs`, `chip`, `accent` and
+     * `logCommand`, plus the fixed words — `logLabel`, `skipRestLabel`,
+     * `tapToOpenLabel`, `channelName` and `channelDescription`. The rest of
+     * what Dart sends is for the iPhone's Live Activity.
      *
      * Does nothing without notification permission, or with this one channel
      * switched off in the system settings. The app works the same without it,
@@ -96,6 +126,8 @@ object WorkoutNotification {
         val subText = fields["subText"] as? String ?: ""
         // Number, not Long: the codec sends a small value as an Int.
         val restEndsAtMs = (fields["restEndsAtMs"] as? Number)?.toLong() ?: 0L
+        val chip = fields["chip"] as? String ?: ""
+        val accent = (fields["accent"] as? Number)?.toInt()
         val logCommand = fields["logCommand"] as? String ?: ""
         val logLabel = fields["logLabel"] as? String ?: "Log set"
         val skipRestLabel = fields["skipRestLabel"] as? String ?: "Skip rest"
@@ -120,14 +152,33 @@ object WorkoutNotification {
             // public version below, not the workout, the exercise and the
             // weight. PUBLIC would override that choice.
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicVersion(context, fields, restEndsAtMs))
+            .setPublicVersion(publicVersion(context, channelName(fields), restEndsAtMs))
             .setShowWhen(false)
-            .addExtras(Bundle().apply { putString(EXTRA_TAP_TO_OPEN, tapToOpenLabel) })
+            .addExtras(
+                Bundle().apply {
+                    putString(EXTRA_TAP_TO_OPEN, tapToOpenLabel)
+                    putLong(EXTRA_REST_ENDS_AT, restEndsAtMs)
+                    putBoolean(EXTRA_HAS_LOG, logCommand.isNotEmpty())
+                    putString(EXTRA_CHIP, chip)
+                    putString(EXTRA_PUBLIC_TITLE, channelName(fields))
+                },
+            )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setCategory(Notification.CATEGORY_WORKOUT)
         }
         if (bigText.isNotEmpty()) builder.setStyle(Notification.BigTextStyle().bigText(bigText))
         if (subText.isNotEmpty()) builder.setSubText(subText)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            // Only a request. The system grants it to an ongoing notification
+            // in one of its own styles, with a title and without a coloured
+            // background — all true of this one — unless the user has turned
+            // live updates off for Gymfy.
+            builder.addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_LIVE_UPDATE, true) })
+            // Not while resting: this text would win over the countdown, and
+            // the countdown is what the chip is for.
+            if (!resting && chip.isNotEmpty()) builder.setShortCriticalText(chip)
+            if (accent != null) builder.setColor(accent)
+        }
 
         if (resting) {
             // The three lines that make the system do the counting, as in the
@@ -157,7 +208,112 @@ object WorkoutNotification {
         }
 
         manager.notify(NOTIFICATION_ID, builder.build())
+        if (resting) {
+            WorkoutRestAlarm.schedule(context, restEndsAtMs)
+        } else {
+            WorkoutRestAlarm.cancel(context)
+        }
         return true
+    }
+
+    /**
+     * Takes the countdown and its two buttons off once the rest has run out,
+     * leaving the next set. Called by [WorkoutRestAlarm].
+     *
+     * Rebuilt from the notification that is showing, like [detach] and for
+     * the same reason: this process may have been started by the alarm.
+     *
+     * Does nothing when Dart got there first, or has moved the deadline since
+     * (its re-post set an alarm of its own, but this one may already have
+     * been on its way).
+     */
+    fun restOver(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val showing = showing(manager) ?: return
+        val extras = showing.extras
+        val restEndsAtMs = extras.getLong(EXTRA_REST_ENDS_AT)
+        if (restEndsAtMs <= 0) return
+        if (System.currentTimeMillis() < restEndsAtMs) {
+            WorkoutRestAlarm.schedule(context, restEndsAtMs)
+            return
+        }
+
+        // On the notification itself, not through the builder: for one it has
+        // recovered, what is already there wins over what is added.
+        extras.putLong(EXTRA_REST_ENDS_AT, 0)
+
+        val kept = (showing.actions ?: emptyArray()).take(if (extras.getBoolean(EXTRA_HAS_LOG)) 1 else 0)
+        val builder = Notification.Builder.recoverBuilder(context, showing)
+            .setUsesChronometer(false)
+            .setChronometerCountDown(false)
+            .setShowWhen(false)
+            .setPublicVersion(
+                publicVersion(
+                    context,
+                    extras.getString(EXTRA_PUBLIC_TITLE) ?: FALLBACK_NAME,
+                    restEndsAtMs = 0,
+                ),
+            )
+            .setActions(*kept.toTypedArray())
+        // "Resting" goes with the rest. "Tap to open Gymfy" stays: it is
+        // still the only thing the buttons do.
+        if (!extras.getBoolean(EXTRA_DETACHED)) builder.setSubText(null)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            extras.getString(EXTRA_CHIP)
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { builder.setShortCriticalText(it) }
+        }
+        manager.notify(NOTIFICATION_ID, builder.build())
+    }
+
+    /**
+     * Whether the notification may be shown as a Live Update, in the words of
+     * Dart's `LiveDisplayStatus`.
+     */
+    fun liveDisplayStatus(context: Context): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return "unsupported"
+        val manager = context.getSystemService(NotificationManager::class.java)
+            ?: return "unsupported"
+        return when {
+            manager.canPostPromotedNotifications() -> "on"
+            // Android's own page for it, where the user can switch it on.
+            // Seeing it needs the <queries> entry in the manifest.
+            context.packageManager.resolveActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS),
+                0,
+            ) != null -> "off"
+            // The first release of Android 16 has neither the display nor
+            // the page. A manufacturer building on it may have both under a
+            // switch of its own, which no app can ask about.
+            else -> "unknown"
+        }
+    }
+
+    /**
+     * Opens the system page with the switch for live updates — or, on a phone
+     * whose manufacturer left that page out, Gymfy's notification settings.
+     */
+    fun openLiveDisplaySettings(context: Context) {
+        val pages = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                add(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                add(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            }
+        }
+        for (page in pages) {
+            try {
+                context.startActivity(
+                    Intent(page)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+                return
+            } catch (e: ActivityNotFoundException) {
+                // The next one, then.
+            }
+        }
     }
 
     /**
@@ -168,14 +324,14 @@ object WorkoutNotification {
      */
     private fun publicVersion(
         context: Context,
-        fields: Map<String, Any?>,
+        title: String,
         restEndsAtMs: Long,
     ): Notification {
         val builder = newBuilder(context)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            // The channel's name is already the generic line, in the app's
-            // language: "Workout in progress".
-            .setContentTitle(channelName(fields))
+            // The channel's name, which is already the generic line in the
+            // app's language: "Workout in progress".
+            .setContentTitle(title)
             .setShowWhen(false)
         if (restEndsAtMs > 0) {
             builder
@@ -188,10 +344,15 @@ object WorkoutNotification {
     }
 
     private fun channelName(fields: Map<String, Any?>): String =
-        fields["channelName"] as? String ?: "Workout in progress"
+        fields["channelName"] as? String ?: FALLBACK_NAME
+
+    /** This app's notification as it is on screen right now, if it is. */
+    private fun showing(manager: NotificationManager): Notification? =
+        manager.activeNotifications.firstOrNull { it.id == NOTIFICATION_ID }?.notification
 
     /** Removes the notification — the workout finished or was discarded. */
     fun clear(context: Context) {
+        WorkoutRestAlarm.cancel(context)
         context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
     }
 
@@ -210,9 +371,9 @@ object WorkoutNotification {
      */
     fun detach(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val showing = manager.activeNotifications
-            .firstOrNull { it.id == NOTIFICATION_ID }
-            ?.notification ?: return
+        val showing = showing(manager) ?: return
+        // For a rest that ends after this: see [restOver].
+        showing.extras.putBoolean(EXTRA_DETACHED, true)
 
         val open = openApp(context)
         val actions = (showing.actions ?: emptyArray())

@@ -14,6 +14,11 @@
          this at runtime; the app asks the first time a timer is started, and
          works without it (the on-screen countdown is the real timer). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16 and later: lets the workout notification ask to be shown
+         as a Live Update (the chip in the status bar, Live Alerts on OnePlus
+         and Oppo). Granted at install, with no dialog; the user can switch it
+         off per app. Unknown to older versions, which ignore it. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Lets a pending rest notification survive a reboot mid-workout. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Health Connect, both off until switched on in Settings, and these two
@@ -127,6 +132,12 @@
         <receiver
             android:exported="false"
             android:name=".WorkoutActionReceiver" />
+        <!-- Takes the countdown off that notification when the rest ends while
+             Gymfy is frozen (WorkoutRestAlarm.kt). Delete this and it counts
+             on below zero. -->
+        <receiver
+            android:exported="false"
+            android:name=".WorkoutRestReceiver" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
@@ -137,6 +148,12 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+
+        <!-- The system page where live updates are switched on for an app.
+             Settings only calls them "off" if the phone has that page. -->
+        <intent>
+            <action android:name="android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS" />
         </intent>
 
         <!-- Required by url_launcher on Android 11+ (API 30). Package

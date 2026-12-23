@@ -142,9 +142,9 @@ class _ActiveWorkoutViewState extends ConsumerState<_ActiveWorkoutView> {
   /// most twice and then stops showing the dialog by itself, and on older
   /// versions this answers yes without asking.
   Future<void> _askForNotifications() async {
-    // Not on iOS, which has no workout notification to ask for: it would
-    // be a permission dialog for nothing.
-    if (!WorkoutNotificationBridge.supported) return;
+    // Not on iPhone, where the workout is a Live Activity and needs no
+    // notification permission: it would be a permission dialog for nothing.
+    if (!WorkoutNotificationBridge.needsNotificationPermission) return;
     final bool wanted;
     try {
       wanted = await _readSetting(workoutNotificationProvider);

@@ -12,6 +12,7 @@ import 'package:gymfy/features/overload/data/overload_preference.dart';
 import 'package:gymfy/features/settings/data/notification_preferences.dart';
 import 'package:gymfy/features/settings/screens/settings_screen.dart';
 import 'package:gymfy/features/workout/data/logging_preferences.dart';
+import 'package:gymfy/features/workout_notification/data/workout_notification.dart';
 import 'package:gymfy/shared/data/settings_repository.dart';
 import 'package:gymfy/shared/database/app_database.dart';
 import 'package:gymfy/shared/widgets/accent_swatch.dart';
@@ -42,11 +43,16 @@ void main() {
   group('SettingsScreen', () {
     late AppDatabase db;
     late ProviderContainer container;
+    late _LiveBridge liveBridge;
 
     setUp(() {
       db = AppDatabase.forTesting(NativeDatabase.memory());
+      liveBridge = _LiveBridge();
       container = ProviderContainer(
-        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          workoutNotificationBridgeProvider.overrideWithValue(liveBridge),
+        ],
       );
     });
 
@@ -430,13 +436,92 @@ void main() {
       expect(container.read(restTimerAlertsProvider).value, isTrue);
     });
 
+    testWidgets('an older Android has no live display to talk about', (
+      tester,
+    ) async {
+      await pump(tester);
+
+      expect(find.text('Workout notification'), findsOneWidget);
+      expect(find.text('Live display'), findsNothing);
+    });
+
+    testWidgets('Android 16 says where the live display stands', (
+      tester,
+    ) async {
+      liveBridge.status = LiveDisplayStatus.off;
+      await pump(tester);
+
+      expect(find.textContaining('Off in your phone'), findsOneWidget);
+      await tester.tap(find.text('Live display'));
+      await tester.pumpAndSettle();
+      expect(liveBridge.opened, 1);
+
+      // Switched on over there. Nothing tells the app, so coming back asks.
+      liveBridge.status = LiveDisplayStatus.on;
+      for (final state in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Off in your phone'), findsNothing);
+      expect(find.textContaining('may appear'), findsOneWidget);
+    });
+
+    testWidgets('a phone that does not say gets no promise', (tester) async {
+      // OnePlus and Oppo have a switch of their own, and the first Android 16
+      // has none: "off" would send the user looking for something that may
+      // not be there.
+      liveBridge.status = LiveDisplayStatus.unknown;
+      await pump(tester);
+
+      expect(find.textContaining('If your phone has live alerts'), findsOne);
+      expect(find.textContaining('Off in your phone'), findsNothing);
+    });
+
+    testWidgets('and says nothing about it with the notification off', (
+      tester,
+    ) async {
+      liveBridge.status = LiveDisplayStatus.on;
+      await pump(tester);
+      expect(find.text('Live display'), findsOneWidget);
+
+      await tester.tap(find.text('Workout notification'));
+      await settle(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Live display'), findsNothing);
+    });
+
     testWidgets(
-      'the workout notification switch is not offered on iOS',
+      'an iPhone calls it by the name Apple gave it',
       (tester) async {
-        // There is no workout notification there to switch.
+        liveBridge.status = LiveDisplayStatus.on;
         await pump(tester);
 
         expect(find.text('Workout notification'), findsNothing);
+        expect(find.text('Live Activity'), findsOneWidget);
+        expect(find.textContaining('Dynamic Island'), findsOneWidget);
+
+        await tester.tap(find.text('Live Activity'));
+        await settle(tester);
+        expect(container.read(workoutNotificationProvider).value, isFalse);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets(
+      'and before iOS 17, where there is none, offers no switch',
+      (tester) async {
+        await pump(tester);
+
+        expect(find.text('Workout notification'), findsNothing);
+        expect(find.text('Live Activity'), findsNothing);
         expect(find.text('Rest timer notifications'), findsOneWidget);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.iOS),
@@ -485,4 +570,21 @@ void main() {
       expect(container.read(warmupRampProvider).value, [50, 70, 90]);
     });
   });
+}
+
+/// Plays the phone's own switch for the live display.
+class _LiveBridge implements WorkoutNotificationBridge {
+  /// An Android older than 16, or an iPhone older than iOS 17, until a test
+  /// says otherwise.
+  var status = LiveDisplayStatus.unsupported;
+  var opened = 0;
+
+  @override
+  Future<LiveDisplayStatus> liveDisplayStatus() async => status;
+
+  @override
+  Future<void> openLiveDisplaySettings() async => opened++;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }

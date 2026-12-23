@@ -130,6 +130,12 @@ object WearBridge {
                         WorkoutNotification.clear(context)
                         result.success(null)
                     }
+                    WorkoutNotification.LIVE_STATUS_METHOD ->
+                        result.success(WorkoutNotification.liveDisplayStatus(context))
+                    WorkoutNotification.OPEN_LIVE_SETTINGS_METHOD -> {
+                        WorkoutNotification.openLiveDisplaySettings(context)
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }

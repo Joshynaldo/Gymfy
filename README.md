@@ -91,7 +91,10 @@ Gymfy is free and will stay free: no subscription, no pro tier, nothing to unloc
   exercise, which set you're on and the rest countdown, with buttons to log the
   suggested set, add 30 seconds or skip the rest. "Log set" only appears when
   Gymfy has real numbers to log, never a made-up first set. It can be switched
-  off in Settings.
+  off in Settings. From Android 16 on it asks to be a Live Update, which phones
+  can show as a chip in the status bar. On iPhone (iOS 17 and later) the same
+  thing is a Live Activity on the lock screen and in the Dynamic Island; that
+  part is written but has not run on an iPhone yet.
 - **A workout summary** when you finish.
 
 ### See your progress
@@ -273,7 +276,8 @@ gymfy/
       stats/               the panels Progress is assembled from
       wear/                the phone side of the Wear OS sync
       workout/             splits, days, sessions, set logging
-      workout_notification/ the ongoing notification while a workout runs
+      workout_notification/ the running workout outside the app: notification,
+                           Live Update, Live Activity
     l10n/                English and German strings (ARB) and generated code
     shared/
       data/                cross-feature providers

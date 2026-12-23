@@ -434,15 +434,28 @@ void main() {
 
       expect(constant('SHOW_METHOD'), WorkoutNotificationBridge.showMethod);
       expect(constant('CLEAR_METHOD'), WorkoutNotificationBridge.clearMethod);
+      expect(
+        constant('LIVE_STATUS_METHOD'),
+        WorkoutNotificationBridge.liveStatusMethod,
+      );
+      expect(
+        constant('OPEN_LIVE_SETTINGS_METHOD'),
+        WorkoutNotificationBridge.openLiveSettingsMethod,
+      );
       // Routed to by the bridge, which owns the channel.
       final bridge = read(
         'android/app/src/main/kotlin/de/kopten/gymfy/WearBridge.kt',
       );
       expect(bridge, contains('WorkoutNotification.SHOW_METHOD ->'));
       expect(bridge, contains('WorkoutNotification.CLEAR_METHOD ->'));
+      expect(bridge, contains('WorkoutNotification.LIVE_STATUS_METHOD ->'));
+      expect(
+        bridge,
+        contains('WorkoutNotification.OPEN_LIVE_SETTINGS_METHOD ->'),
+      );
     });
 
-    test('reads every field Dart sends, and nothing else', () {
+    test('reads only fields Dart sends', () {
       final sent = _mapKeys(
         read(
           'lib/features/workout_notification/data/workout_notification.dart',
@@ -465,7 +478,115 @@ void main() {
           'logCommand',
         ]),
       );
-      expect(readByKotlin, sent);
+      // What is left over is the iPhone's; live_activity_test.dart checks
+      // that together the two sides read all of it.
+      expect(sent, containsAll(readByKotlin));
+      expect(sent.difference(readByKotlin), {
+        'restTotalSeconds',
+        'exercise',
+        'position',
+        'next',
+        'onAccent',
+        'restOverLabel',
+      });
+    });
+
+    test('asks to be a Live Update, and only from Android 16 on', () {
+      // Without the permission, or with the extra misspelt, Android 16 shows
+      // an ordinary notification and says nothing about it.
+      final manifest = read('android/app/src/main/AndroidManifest.xml');
+      expect(
+        manifest,
+        contains(
+          '<uses-permission android:name='
+          '"android.permission.POST_PROMOTED_NOTIFICATIONS" />',
+        ),
+      );
+      expect(
+        kotlin,
+        contains(
+          'EXTRA_REQUEST_LIVE_UPDATE = "android.requestPromotedOngoing"',
+        ),
+      );
+
+      // Every call that exists only from Android 16 on sits behind a check:
+      // minSdk is 24, and there each of them is a crash.
+      const guard = 'Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA';
+      const earlyReturn = 'Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA';
+      for (final call in const [
+        '.setShortCriticalText(',
+        '.canPostPromotedNotifications(',
+        'Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS',
+        'putBoolean(EXTRA_REQUEST_LIVE_UPDATE',
+        '.setColor(',
+      ]) {
+        final uses = call.allMatches(kotlin);
+        expect(uses, isNotEmpty, reason: call);
+        for (final use in uses) {
+          // The nearest check above it, in the same function.
+          final function = kotlin.lastIndexOf('    fun ', use.start);
+          final before = kotlin.substring(function, use.start);
+          expect(
+            before.contains(guard) || before.contains(earlyReturn),
+            isTrue,
+            reason: '$call without a check for Android 16',
+          );
+        }
+      }
+    });
+
+    test('answers with words Dart knows, and may look for the page', () {
+      final status = kotlin.substring(
+        kotlin.indexOf('fun liveDisplayStatus('),
+        kotlin.indexOf('fun openLiveDisplaySettings('),
+      );
+      expect(
+        {
+          for (final match in RegExp(r'"(\w+)"').allMatches(status))
+            match.group(1)!,
+        },
+        {for (final value in LiveDisplayStatus.values) value.name},
+      );
+      // Without this, Android 11 and later hide the page from the app, and
+      // "off" would read as "unknown" everywhere.
+      expect(
+        read('android/app/src/main/AndroidManifest.xml'),
+        contains(
+          '<action android:name='
+          '"android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS" />',
+        ),
+      );
+    });
+
+    test('takes the countdown off when the rest ends, without Dart', () {
+      // The system's countdown runs on below zero. A frozen Gymfy cannot
+      // re-post, so an alarm has to — and an alarm whose receiver is not in
+      // the manifest is dropped without a word.
+      final alarm = read(
+        'android/app/src/main/kotlin/de/kopten/gymfy/WorkoutRestAlarm.kt',
+      );
+      final manifest = read('android/app/src/main/AndroidManifest.xml');
+      expect(alarm, contains('class WorkoutRestReceiver : BroadcastReceiver'));
+      expect(
+        RegExp(
+          r'<receiver\s+android:exported="false"\s+'
+          r'android:name="\.WorkoutRestReceiver" />',
+        ).hasMatch(manifest),
+        isTrue,
+      );
+      expect(alarm, contains('WorkoutNotification.restOver(context)'));
+
+      // Exact alarms need a permission the user has to grant by hand.
+      expect(alarm, isNot(contains('.setExact')));
+      expect(manifest, isNot(contains('SCHEDULE_EXACT_ALARM')));
+      expect(manifest, isNot(contains('USE_EXACT_ALARM')));
+
+      // Gone with the notification, or it wakes the phone for nothing.
+      final clear = kotlin.substring(kotlin.indexOf('fun clear('));
+      expect(
+        clear.substring(0, clear.indexOf('\n    }')),
+        contains('WorkoutRestAlarm.cancel(context)'),
+      );
     });
 
     test('sends the rest commands Dart handles', () {
@@ -512,7 +633,31 @@ void main() {
         ]) {
           expect(body, isNot(contains(leak)), reason: leak);
         }
-        expect(body, contains('setContentTitle(channelName(fields))'));
+        // Its title is handed in, so what the callers hand in counts too: the
+        // channel's name, read from the fields or kept from when they were.
+        expect(body, contains('.setContentTitle(title)'));
+        expect(
+          kotlin,
+          contains(
+            '.setPublicVersion(publicVersion(context, channelName(fields), ',
+          ),
+        );
+        expect(
+          kotlin,
+          contains('putString(EXTRA_PUBLIC_TITLE, channelName(fields))'),
+        );
+        expect(
+          RegExp(
+            r'publicVersion\(\s*context,\s*'
+            r'extras\.getString\(EXTRA_PUBLIC_TITLE\) \?: FALLBACK_NAME,',
+          ).hasMatch(kotlin),
+          isTrue,
+        );
+        expect(
+          'publicVersion('.allMatches(kotlin),
+          hasLength(3),
+          reason: 'the function and its two callers above',
+        );
       },
     );
 

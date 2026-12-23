@@ -21,7 +21,7 @@ import '../../plates/widgets/plate_inventory_picker.dart';
 import '../../workout/data/rest_timer_repository.dart';
 import '../../workout/widgets/logging_settings.dart';
 import '../../workout/widgets/rest_length_picker.dart';
-import '../../workout_notification/data/workout_notification.dart';
+import '../../workout_notification/widgets/workout_notification_settings.dart';
 import '../data/notification_preferences.dart';
 import '../widgets/theme_picker.dart';
 import '../../../shared/widgets/glass_app_bar.dart';
@@ -493,7 +493,6 @@ class _RestTimerPreferences extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final alerts = ref.watch(restTimerAlertsProvider).value ?? true;
     final vibrate = ref.watch(restTimerVibrateProvider).value ?? true;
-    final workout = ref.watch(workoutNotificationProvider).value ?? true;
     final l10n = context.l10n;
 
     return Column(
@@ -518,17 +517,8 @@ class _RestTimerPreferences extends ConsumerWidget {
         // Beside the rest switches because it takes over part of their job:
         // while it is up, the rest countdown is drawn inside it, and the
         // first switch above only decides the alert at the end. Independent
-        // of them otherwise — it is about the workout, not the rest. Android
-        // only, so nowhere else offers a switch that does nothing.
-        if (WorkoutNotificationBridge.supported)
-          SwitchListTile(
-            secondary: const Icon(LucideIcons.dumbbell),
-            title: Text(l10n.settingsWorkoutNotificationTitle),
-            subtitle: Text(l10n.settingsWorkoutNotificationSubtitle),
-            value: workout,
-            onChanged: (value) =>
-                setFlag(ref, workoutNotificationSetting, value),
-          ),
+        // of them otherwise — it is about the workout, not the rest.
+        const WorkoutNotificationSettings(),
       ],
     );
   }
