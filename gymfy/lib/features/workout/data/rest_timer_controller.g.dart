@@ -74,7 +74,7 @@ final class RestTimerProvider
   }
 }
 
-String _$restTimerHash() => r'aeca3274960159e53b941b4fc373baca30d3e587';
+String _$restTimerHash() => r'84fedb452f63beb2b024c3b3c1ce3512d6e2558b';
 
 /// The one rest timer.
 ///

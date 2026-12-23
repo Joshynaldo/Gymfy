@@ -15,11 +15,7 @@ class ExportRepository {
 
   /// Loads the whole log, oldest first.
   Future<ExportData> load() async {
-    return ExportData(
-      sets: await _sets(),
-      measurements: await _measurements(),
-      meals: await _meals(),
-    );
+    return ExportData(sets: await _sets(), measurements: await _measurements());
   }
 
   /// Every logged set from a completed session, joined to its exercise.
@@ -83,23 +79,6 @@ class ExportRepository {
           hipsCm: row.hipsCm,
           armsCm: row.armsCm,
           legsCm: row.legsCm,
-        ),
-    ];
-  }
-
-  Future<List<ExportMeal>> _meals() async {
-    final query = _db.select(_db.calorieEntries)
-      ..orderBy([(t) => OrderingTerm(expression: t.date)]);
-
-    return [
-      for (final row in await query.get())
-        (
-          date: row.date,
-          name: row.name,
-          calories: row.calories,
-          protein: row.protein,
-          carbs: row.carbs,
-          fat: row.fat,
         ),
     ];
   }

@@ -1,5 +1,5 @@
 // The last features to speak German: progress, stats and rank, goals,
-// reviews, calories, backup, export, import, Health Connect and the watch.
+// reviews, backup, export, import, Health Connect and the watch.
 //
 // What is checked here is what no screen test sees on its own: the helpers
 // that word things away from a widget (goal captions, the backfill snackbar,

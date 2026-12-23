@@ -64,7 +64,6 @@ lib/
     workout/         # splits, workout days, exercise logging
     muscle_map/      # SVG heatmap visualization
     exercises/       # exercise library, GIF previews, seed data
-    calories/        # calorie + habit tracking
     progress/        # measurements, photos, charts
     calculator/      # 1RM, strength rank
   shared/
@@ -85,7 +84,7 @@ assets/
 6. [ ] Progress charts — per exercise weight/reps over time
 
 ## Post-MVP features (do not build yet)
-- Calories + habit tracker
+- ~~Calories + habit tracker~~ — both built and removed again: habits in schema v17, the calorie log in v29 (it becomes an app of its own)
 - Body measurements + progress photos
 - 1RM calculator (Epley: weight × (1 + reps/30))
 - Strength rank per exercise

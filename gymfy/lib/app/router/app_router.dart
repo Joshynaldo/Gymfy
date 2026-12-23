@@ -3,8 +3,6 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../features/calculator/screens/one_rm_calculator_screen.dart';
 import '../../features/calculator/screens/strength_rank_screen.dart';
-import '../../features/calories/screens/calorie_log_screen.dart';
-import '../../features/calories/screens/weekly_overview_screen.dart';
 import '../../features/exercises/screens/exercise_detail_screen.dart';
 import '../../features/exercises/screens/exercise_form_screen.dart';
 import '../../features/exercises/screens/exercise_library_screen.dart';
@@ -250,14 +248,6 @@ GoRouter goRouter(Ref ref) {
                 path: '/more',
                 builder: (context, state) => const MoreScreen(),
                 routes: [
-                  GoRoute(
-                    path: 'calories',
-                    builder: (context, state) => const CalorieLogScreen(),
-                  ),
-                  GoRoute(
-                    path: 'weekly',
-                    builder: (context, state) => const WeeklyOverviewScreen(),
-                  ),
                   GoRoute(
                     path: 'one-rm',
                     builder: (context, state) => const OneRmCalculatorScreen(),

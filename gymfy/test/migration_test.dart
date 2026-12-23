@@ -24,6 +24,17 @@ import 'package:gymfy/shared/database/app_database.dart';
 /// Undoes what version N's migration branch added. Keyed by N, applied in
 /// descending order by [rewindTo].
 const _undoVersion = <int, List<String>>{
+  // v29 dropped the calorie log. Winding back recreates it — shaped as it
+  // was, since nothing in Dart describes it any more.
+  29: [
+    'CREATE TABLE calorie_entries (id INTEGER NOT NULL PRIMARY KEY '
+        'AUTOINCREMENT, date INTEGER NOT NULL, name TEXT NOT NULL '
+        'CHECK(length(name) BETWEEN 1 AND 80), '
+        'calories INTEGER NOT NULL DEFAULT 0, '
+        'protein INTEGER NOT NULL DEFAULT 0, '
+        'carbs INTEGER NOT NULL DEFAULT 0, fat INTEGER NOT NULL DEFAULT 0, '
+        "created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')))",
+  ],
   28: ['ALTER TABLE session_exercises DROP COLUMN superset_group'],
   27: ['DROP TABLE goals'],
   // v26 swapped the warm-up flag for a set type. Winding back puts the flag
@@ -130,13 +141,13 @@ void main() {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
 
-    expect(db.schemaVersion, 28);
+    expect(db.schemaVersion, 29);
   });
 
   test('every version above the oldest test target can be wound back', () {
     // Guards the helper itself: a new migration with no undo entry would make
     // every rewind test below fail with a confusing SQL error instead of this.
-    for (var v = 10; v <= 28; v++) {
+    for (var v = 10; v <= 29; v++) {
       expect(_undoVersion.keys, contains(v), reason: 'no undo for v$v');
     }
   });
@@ -318,15 +329,6 @@ void main() {
     await old.customStatement(
       "INSERT INTO habits (name) VALUES ('Drink water')",
     );
-    await old
-        .into(old.calorieEntries)
-        .insert(
-          CalorieEntriesCompanion.insert(
-            date: DateTime(2026, 7, 24),
-            name: 'Chicken & rice',
-            calories: const Value(650),
-          ),
-        );
     await old.close();
 
     final upgraded = AppDatabase.forTesting(NativeDatabase(file));
@@ -340,9 +342,62 @@ void main() {
     final names = tables.map((t) => t.data['name']).toSet();
     expect(names, isNot(contains('habits')));
     expect(names, isNot(contains('habit_entries')));
+  });
 
-    // The calorie log, which shared that phase, is untouched.
-    expect(await upgraded.select(upgraded.calorieEntries).get(), hasLength(1));
+  test(
+    'upgrading from v28 removes the calorie log and keeps the rest',
+    () async {
+      final file = _tempDatabase('v28');
+
+      final old = AppDatabase.forTesting(NativeDatabase(file));
+      await rewindTo(old, 28);
+      await old.customStatement(
+        "INSERT INTO calorie_entries (date, name, calories) "
+        "VALUES (1784851200, 'Chicken & rice', 650)",
+      );
+      await old
+          .into(old.bodyMeasurements)
+          .insert(
+            BodyMeasurementsCompanion.insert(
+              date: DateTime(2026, 7, 24),
+              weightKg: const Value(81.3),
+            ),
+          );
+      await old.close();
+
+      final upgraded = AppDatabase.forTesting(NativeDatabase(file));
+      addTearDown(upgraded.close);
+
+      // The table is gone, and with it any meals on the device — nothing else
+      // in the app reads them.
+      final tables = await upgraded
+          .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .get();
+      expect(
+        tables.map((t) => t.data['name']),
+        isNot(contains('calorie_entries')),
+      );
+
+      // Everything else stays.
+      final measured = await upgraded.select(upgraded.bodyMeasurements).get();
+      expect(measured.single.weightKg, 81.3);
+    },
+  );
+
+  test('a device that never had the calorie log upgrades too', () async {
+    // Coming from before v5, the table was never made, so dropping it must
+    // not be what stops the upgrade.
+    final file = _tempDatabase('no_calories');
+
+    final old = AppDatabase.forTesting(NativeDatabase(file));
+    await rewindTo(old, 28);
+    await old.customStatement('DROP TABLE calorie_entries');
+    await old.close();
+
+    final upgraded = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(upgraded.close);
+
+    expect(await upgraded.select(upgraded.bodyMeasurements).get(), isEmpty);
   });
 
   test('upgrading from v20 keeps every existing set a working set', () async {
@@ -690,8 +745,9 @@ void main() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      // All the way to the current version: v27 and v28 run straight after.
-      expect(version.data['user_version'], 28);
+      // All the way to the current version: every later step runs straight
+      // after.
+      expect(version.data['user_version'], upgraded.schemaVersion);
     });
 
     test('a finished v26 step whose version was never written reruns '
@@ -813,7 +869,7 @@ void main() {
         final version = await again
             .customSelect('PRAGMA user_version')
             .getSingle();
-        expect(version.data['user_version'], 28);
+        expect(version.data['user_version'], again.schemaVersion);
       },
     );
   });
@@ -946,7 +1002,7 @@ void main() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.data['user_version'], 28);
+      expect(version.data['user_version'], upgraded.schemaVersion);
     });
 
     test(

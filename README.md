@@ -253,7 +253,6 @@ gymfy/
       backup/              backup files, restore and automatic backups
       calculator/          1RM estimates and strength rank
       calendar/            the month-by-month training calendar
-      calories/            calorie log (moving out into its own app)
       data_export/         export everything to a file
       exercises/           library, seed data, GIF previews
       goals/               lift, weekly and bodyweight goals

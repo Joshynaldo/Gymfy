@@ -214,10 +214,6 @@
   "moreTitle": "More",
   "moreExerciseLibraryTitle": "Exercise library",
   "moreExerciseLibrarySubtitle": "Every movement, searchable by name or muscle",
-  "moreCalorieLogTitle": "Calorie log",
-  "moreCalorieLogSubtitle": "Track meals, calories and macros",
-  "moreWeeklyTitle": "This week",
-  "moreWeeklySubtitle": "Calories over the last 7 days",
   "moreOneRmTitle": "1RM calculator",
   "moreOneRmSubtitle": "Estimate your one-rep max from any set",
   "moreStrengthRankTitle": "Strength rank",
@@ -1540,84 +1536,8 @@
     }
   },
 
-  "caloriesLogTitle": "Calorie log",
-  "caloriesLogLoadFailed": "Could not load the log.\n{error}",
-  "@caloriesLogLoadFailed": {
-    "placeholders": {
-      "error": { "type": "String" }
-    }
-  },
-  "caloriesAddMeal": "Add meal",
   "commonPreviousDay": "Previous day",
   "commonNextDay": "Next day",
-  "caloriesNoMeals": "No meals logged for this day yet.",
-  "caloriesMealsTitle": "Meals",
-  "caloriesLeft": "{count} left",
-  "@caloriesLeft": {
-    "description": "Calories still left today under the goal.",
-    "placeholders": {
-      "count": { "type": "int" }
-    }
-  },
-  "caloriesOver": "{count} over",
-  "@caloriesOver": {
-    "description": "Calories eaten today beyond the goal.",
-    "placeholders": {
-      "count": { "type": "int" }
-    }
-  },
-  "caloriesMacroLine": "P {protein}g • C {carbs}g • F {fat}g",
-  "@caloriesMacroLine": {
-    "description": "A meal's macros in grams: protein, carbs, fat.",
-    "placeholders": {
-      "protein": { "type": "int" },
-      "carbs": { "type": "int" },
-      "fat": { "type": "int" }
-    }
-  },
-  "caloriesDeleteEntry": "Delete entry",
-  "caloriesMealLabel": "Meal",
-  "caloriesMealHint": "e.g. Chicken & rice",
-  "caloriesCaloriesLabel": "Calories (kcal)",
-  "caloriesProteinLabel": "Protein g",
-  "caloriesCarbsLabel": "Carbs g",
-  "caloriesFatLabel": "Fat g",
-  "caloriesWeekTitle": "This week",
-  "caloriesWeekLoadFailed": "Could not load the week.\n{error}",
-  "@caloriesWeekLoadFailed": {
-    "placeholders": {
-      "error": { "type": "String" }
-    }
-  },
-  "caloriesWeekCalories": "Calories",
-  "caloriesWeekNothing": "Nothing logged in the last 7 days.",
-  "caloriesWeekSummary": "{average} kcal average • {onTarget} of {logged, plural, =1{1 logged day} other{{logged} logged days}} within goal",
-  "@caloriesWeekSummary": {
-    "placeholders": {
-      "average": { "type": "int" },
-      "onTarget": { "type": "int" },
-      "logged": { "type": "int" }
-    }
-  },
-  "caloriesWeekGoalLine": "Dashed line = daily goal ({goal} kcal)",
-  "@caloriesWeekGoalLine": {
-    "placeholders": {
-      "goal": { "type": "int" }
-    }
-  },
-  "caloriesMacrosTitle": "Macros",
-  "caloriesMacrosEmpty": "Add meals with macros to see your split.",
-  "caloriesMacroProtein": "Protein",
-  "caloriesMacroCarbs": "Carbs",
-  "caloriesMacroFat": "Fat",
-  "caloriesMacroShare": "{grams}g · {percent}%",
-  "@caloriesMacroShare": {
-    "description": "One macro in the legend: grams eaten and its share of the day's calories.",
-    "placeholders": {
-      "grams": { "type": "int" },
-      "percent": { "type": "int" }
-    }
-  },
 
   "calendarTitle": "Calendar",
   "calendarPreviousMonth": "Previous month",
@@ -2434,7 +2354,7 @@
   "dataExportCsvSubtitle": "One row per set, ready to open in Excel or Sheets and chart however you like.",
   "dataExportCsvButton": "Save CSV",
   "dataExportJsonTitle": "Everything",
-  "dataExportJsonSubtitle": "Your workouts with their sets kept together, plus your body measurements and calorie log.",
+  "dataExportJsonSubtitle": "Your workouts with their sets kept together, plus your body measurements.",
   "dataExportJsonButton": "Save JSON",
   "dataExportCopyTitle": "This is a copy, not a backup",
   "dataExportCopyMessage": "Gymfy cannot import these files back, and progress photos are not included. To move to a new phone, or to keep a copy you can restore, use a backup instead.",

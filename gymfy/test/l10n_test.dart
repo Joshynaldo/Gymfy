@@ -56,8 +56,6 @@ const _sameInGerman = {
   'exercisesNameLabel',
   // The top strength tier; German lifters say Elite too.
   'strengthTierElite',
-  // The macro, as German food labels and lifters both call it.
-  'caloriesMacroProtein',
   // "80 kg x 8" on the watch's repeat button: numbers only, kept short.
   'wearRepeatSet',
 };

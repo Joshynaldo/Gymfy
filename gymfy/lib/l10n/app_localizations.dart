@@ -884,30 +884,6 @@ abstract class AppLocalizations {
   /// **'Every movement, searchable by name or muscle'**
   String get moreExerciseLibrarySubtitle;
 
-  /// No description provided for @moreCalorieLogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Calorie log'**
-  String get moreCalorieLogTitle;
-
-  /// No description provided for @moreCalorieLogSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Track meals, calories and macros'**
-  String get moreCalorieLogSubtitle;
-
-  /// No description provided for @moreWeeklyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'This week'**
-  String get moreWeeklyTitle;
-
-  /// No description provided for @moreWeeklySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Calories over the last 7 days'**
-  String get moreWeeklySubtitle;
-
   /// No description provided for @moreOneRmTitle.
   ///
   /// In en, this message translates to:
@@ -4069,24 +4045,6 @@ abstract class AppLocalizations {
   /// **'That is {times}× a loaded 747.'**
   String statsComparisonJumbo(String times);
 
-  /// No description provided for @caloriesLogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Calorie log'**
-  String get caloriesLogTitle;
-
-  /// No description provided for @caloriesLogLoadFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not load the log.\n{error}'**
-  String caloriesLogLoadFailed(String error);
-
-  /// No description provided for @caloriesAddMeal.
-  ///
-  /// In en, this message translates to:
-  /// **'Add meal'**
-  String get caloriesAddMeal;
-
   /// No description provided for @commonPreviousDay.
   ///
   /// In en, this message translates to:
@@ -4098,150 +4056,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Next day'**
   String get commonNextDay;
-
-  /// No description provided for @caloriesNoMeals.
-  ///
-  /// In en, this message translates to:
-  /// **'No meals logged for this day yet.'**
-  String get caloriesNoMeals;
-
-  /// No description provided for @caloriesMealsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Meals'**
-  String get caloriesMealsTitle;
-
-  /// Calories still left today under the goal.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} left'**
-  String caloriesLeft(int count);
-
-  /// Calories eaten today beyond the goal.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} over'**
-  String caloriesOver(int count);
-
-  /// A meal's macros in grams: protein, carbs, fat.
-  ///
-  /// In en, this message translates to:
-  /// **'P {protein}g • C {carbs}g • F {fat}g'**
-  String caloriesMacroLine(int protein, int carbs, int fat);
-
-  /// No description provided for @caloriesDeleteEntry.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete entry'**
-  String get caloriesDeleteEntry;
-
-  /// No description provided for @caloriesMealLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Meal'**
-  String get caloriesMealLabel;
-
-  /// No description provided for @caloriesMealHint.
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. Chicken & rice'**
-  String get caloriesMealHint;
-
-  /// No description provided for @caloriesCaloriesLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Calories (kcal)'**
-  String get caloriesCaloriesLabel;
-
-  /// No description provided for @caloriesProteinLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Protein g'**
-  String get caloriesProteinLabel;
-
-  /// No description provided for @caloriesCarbsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Carbs g'**
-  String get caloriesCarbsLabel;
-
-  /// No description provided for @caloriesFatLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Fat g'**
-  String get caloriesFatLabel;
-
-  /// No description provided for @caloriesWeekTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'This week'**
-  String get caloriesWeekTitle;
-
-  /// No description provided for @caloriesWeekLoadFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not load the week.\n{error}'**
-  String caloriesWeekLoadFailed(String error);
-
-  /// No description provided for @caloriesWeekCalories.
-  ///
-  /// In en, this message translates to:
-  /// **'Calories'**
-  String get caloriesWeekCalories;
-
-  /// No description provided for @caloriesWeekNothing.
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing logged in the last 7 days.'**
-  String get caloriesWeekNothing;
-
-  /// No description provided for @caloriesWeekSummary.
-  ///
-  /// In en, this message translates to:
-  /// **'{average} kcal average • {onTarget} of {logged, plural, =1{1 logged day} other{{logged} logged days}} within goal'**
-  String caloriesWeekSummary(int average, int onTarget, int logged);
-
-  /// No description provided for @caloriesWeekGoalLine.
-  ///
-  /// In en, this message translates to:
-  /// **'Dashed line = daily goal ({goal} kcal)'**
-  String caloriesWeekGoalLine(int goal);
-
-  /// No description provided for @caloriesMacrosTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Macros'**
-  String get caloriesMacrosTitle;
-
-  /// No description provided for @caloriesMacrosEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'Add meals with macros to see your split.'**
-  String get caloriesMacrosEmpty;
-
-  /// No description provided for @caloriesMacroProtein.
-  ///
-  /// In en, this message translates to:
-  /// **'Protein'**
-  String get caloriesMacroProtein;
-
-  /// No description provided for @caloriesMacroCarbs.
-  ///
-  /// In en, this message translates to:
-  /// **'Carbs'**
-  String get caloriesMacroCarbs;
-
-  /// No description provided for @caloriesMacroFat.
-  ///
-  /// In en, this message translates to:
-  /// **'Fat'**
-  String get caloriesMacroFat;
-
-  /// One macro in the legend: grams eaten and its share of the day's calories.
-  ///
-  /// In en, this message translates to:
-  /// **'{grams}g · {percent}%'**
-  String caloriesMacroShare(int grams, int percent);
 
   /// No description provided for @calendarTitle.
   ///
@@ -5956,7 +5770,7 @@ abstract class AppLocalizations {
   /// No description provided for @dataExportJsonSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Your workouts with their sets kept together, plus your body measurements and calorie log.'**
+  /// **'Your workouts with their sets kept together, plus your body measurements.'**
   String get dataExportJsonSubtitle;
 
   /// No description provided for @dataExportJsonButton.
