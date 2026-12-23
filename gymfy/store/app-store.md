@@ -56,6 +56,13 @@ Freischaltung kann ein, zwei Tage dauern.
    nicht die `.xcodeproj`). Links **Runner** anklicken → Target **Runner** →
    **Signing & Capabilities** → bei **Team** dein Team wählen. „Automatically
    manage signing“ bleibt an.
+
+   Dann dasselbe für das zweite Target **GymfyLiveActivity**: dort dasselbe
+   Team wählen. Das ist die Live-Aktivität, ein kleines eigenes Programm in der
+   App mit der Bundle-ID `de.kopten.gymfy.LiveActivity`. Xcode legt die ID
+   beim ersten Signieren selbst an, du musst im Apple-Portal nichts eintragen.
+   Fehlt das Team hier, bricht der Build mit „Signing for "GymfyLiveActivity"
+   requires a development team“ ab.
 3. Im Terminal in `Gymfy/gymfy`:
    ```
    flutter pub get
@@ -83,8 +90,42 @@ bisher nur auf Android, und Windows konnte den iOS-Build nicht ausprobieren:
   Ordnerzugriff über einen Neustart der App hält, ist ungetestet.
 - Monatsrückblick teilen (auf dem iPhone bietet Gymfy das Speichern an)
 - Hilfe → Feedback senden öffnet die Mail-App
-- Health Connect, die Uhr und die laufende Trainingsbenachrichtigung gibt es
-  auf dem iPhone nicht. Sie dürfen nirgends auftauchen.
+- **Live-Aktivität:** eigene Testliste im nächsten Abschnitt
+- Health Connect und die Uhr gibt es auf dem iPhone nicht. Sie dürfen nirgends
+  auftauchen.
+
+#### Die Live-Aktivität testen
+
+Der ganze iPhone-Teil ist auf Windows geschrieben und **noch nie kompiliert
+worden**. Rechne beim ersten Build mit Fehlermeldungen: Schick mir den Text
+aus Xcode, dann behebe ich sie.
+
+Du brauchst ein iPhone mit **iOS 17 oder neuer**. Die Dynamic Island haben das
+iPhone 14 Pro und Pro Max und die meisten Modelle seit dem iPhone 15; auf allen
+anderen siehst du nur den Sperrbildschirm. Teste **ohne angeschlossenes
+Xcode** (App auf dem iPhone antippen statt „Run“), denn mit Debugger hält iOS
+Gymfy im Hintergrund wach, und genau das soll der Test ja ausschließen.
+
+| # | Das tust du | Das soll passieren |
+|---|---|---|
+| 1 | Training starten, eine Übung hinzufügen, iPhone sperren | Auf dem Sperrbildschirm: Trainingsname, Übung, „Satz 1 von …“. Kein Dialog hat nach einer Erlaubnis gefragt. |
+| 2 | Einen Satz loggen, zum Home-Bildschirm wischen | Dynamic Island: links die Hantel, rechts der Countdown in deiner Akzentfarbe |
+| 3 | Die Insel gedrückt halten | Erweitert: Übung, Satz, „Als Nächstes: …“, Countdown und drei Buttons, nichts abgeschnitten |
+| 4 | iPhone gesperrt: **+30 s**, dann **Pause überspringen** | Der Countdown springt weiter, dann verschwindet er |
+| 5 | iPhone gesperrt: **Satz loggen** | Die Anzeige springt auf den nächsten Satz, eine Pause startet. In Gymfy steht der Satz **genau einmal**. |
+| 6 | Dasselbe, aber so gesperrt, dass Face ID dich nicht sieht | Geht es ohne Entsperren, oder verlangt iOS erst Face ID? Apples Anleitung ist da nicht eindeutig. Beides ist in Ordnung, schreib mir nur, was passiert. |
+| 7 | Pause ablaufen lassen, iPhone gesperrt | „Pause vorbei“ statt 0:00, dazu der Hinweis mit Ton |
+| 8 | Eine zweite App mit Live-Aktivität starten (Uhr → Timer) | Gymfy schrumpft auf den kleinen Kreis mit dem Countdown |
+| 9 | Gymfy im App-Umschalter wegwischen, dann **Satz loggen** drücken | „Tippen, um Gymfy zu öffnen“ ohne Buttons. Geloggt wurde nichts. |
+| 10 | Darauf tippen | Gymfy öffnet sich, die Buttons sind wieder da |
+| 11 | Training beenden, und ein zweites Mal: verwerfen | Die Live-Aktivität verschwindet sofort |
+| 12 | Akzentfarbe und Sprache wechseln, während sie läuft | Beides ändert sich in der Live-Aktivität mit |
+| 13 | Gymfy → Einstellungen → Pausentimer → **Live-Aktivität** aus | Sie verschwindet und kommt nicht wieder, bis du sie einschaltest |
+| 14 | iPhone-Einstellungen → Apps → Gymfy → Live-Aktivitäten aus, zurück zu Gymfy | Bei „Live-Anzeige“ steht, dass sie ausgeschaltet ist |
+
+Zwei Grenzen setzt iOS selbst: Nach acht Stunden beendet es jede
+Live-Aktivität, und **starten** darf Gymfy sie nur, während es offen ist.
+Aktualisieren geht auch im Hintergrund.
 
 ### 4. App Store Connect: App anlegen und API-Schlüssel
 
@@ -150,9 +191,9 @@ Verschlüsselung nutzt.
 - **Beschreibung, Schlüsselwörter, Support-URL**
   (`https://joshynaldo.github.io/Gymfy/`).
   - Die Texte aus `play-listing.md` sind ein guter Start, aber **nicht 1:1**:
-    Health Connect, die Wear-OS-Uhr und die laufende Trainingsbenachrichtigung
-    gibt es auf dem iPhone nicht und dürfen in der Beschreibung nicht
-    vorkommen.
+    Health Connect und die Wear-OS-Uhr gibt es auf dem iPhone nicht und dürfen
+    in der Beschreibung nicht vorkommen. Aus der Trainingsbenachrichtigung wird
+    hier die Live-Aktivität auf dem Sperrbildschirm und in der Dynamic Island.
   - Ein Wort wie „Android“ lehnt Apple im Store-Text ab.
 - **Hinweise für die Prüfung:** „No account or login. All data stays on the
   device.“
@@ -194,9 +235,17 @@ Verschlüsselung nutzt.
 - **`ensure_git_status_clean` schlägt fehl:** Es gibt ungespeicherte
   Änderungen, oft `Podfile.lock`. Committen und pushen, dann noch einmal.
 - **Fehler beim Signieren:**
-  - Ist in Xcode unter Signing & Capabilities ein Team gewählt?
+  - Ist in Xcode unter Signing & Capabilities ein Team gewählt, und zwar für
+    **beide** Targets, Runner und GymfyLiveActivity?
   - Ist deine Apple-ID unter Xcode → Settings → Accounts eingetragen?
   - Den genauen Fehler zeigt Xcode selbst: Product → Archive.
+- **„Cycle inside Runner“ beim Bauen:** In Xcode → Target Runner → Build Phases
+  muss **Embed Foundation Extensions** über **Run Script** und **Thin Binary**
+  stehen. So liegt es im Repository; Xcode verschiebt die Phase manchmal, wenn
+  man am Target etwas ändert.
+- **Live-Aktivität erscheint nicht:** iPhone-Einstellungen → Apps → Gymfy →
+  Live-Aktivitäten eingeschaltet? iOS 17 oder neuer? Unter iOS 16 zeigt Gymfy
+  absichtlich keine.
 - **Mail von Apple mit `ITMS-90683` („Missing purpose string“):** Apples
   Prüfung findet Kamera-Code im Foto-Auswahl-Paket, obwohl Gymfy die Kamera
   nie öffnet. Dann in `ios/Runner/Info.plist` den genannten Schlüssel ergänzen,

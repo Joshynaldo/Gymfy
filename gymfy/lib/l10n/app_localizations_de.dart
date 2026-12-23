@@ -426,6 +426,28 @@ class AppLocalizationsDe extends AppLocalizations {
       'Zeigt den aktuellen Satz und die Pause in der Benachrichtigungsleiste, mit Buttons zum Loggen eines Satzes und zum Steuern der Pause';
 
   @override
+  String get settingsLiveActivityTitle => 'Live-Aktivität';
+
+  @override
+  String get settingsLiveActivitySubtitle =>
+      'Zeigt den aktuellen Satz und die Pause auf dem Sperrbildschirm und in der Dynamic Island, mit Buttons zum Loggen eines Satzes und zum Steuern der Pause';
+
+  @override
+  String get settingsLiveDisplayTitle => 'Live-Anzeige';
+
+  @override
+  String get settingsLiveDisplayOn =>
+      'An. Wo sie erscheinen darf, steht in den Einstellungen deines Handys';
+
+  @override
+  String get settingsLiveDisplayOff =>
+      'In den Einstellungen deines Handys ausgeschaltet. Tippen, um sie zu öffnen';
+
+  @override
+  String get settingsLiveDisplayUnknown =>
+      'Falls dein Handy Live-Meldungen kennt, findest du den Schalter in den Benachrichtigungseinstellungen von Gymfy. Tippen, um sie zu öffnen';
+
+  @override
   String get settingsBodyDiagramTitle => 'Körperdiagramm';
 
   @override

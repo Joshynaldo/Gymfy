@@ -1,7 +1,11 @@
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../app/theme/accent_color.dart';
+import '../../../app/theme/app_theme.dart' show onAccent;
 import '../../../l10n/app_language.dart';
 import '../../../l10n/l10n.dart';
 import '../../../shared/database/app_database.dart';
@@ -18,6 +22,14 @@ part 'workout_notification.g.dart';
 // The running workout as an ongoing notification: which exercise, which set,
 // the rest countdown, and buttons to log the set and steer the rest without
 // unlocking the phone.
+//
+// One content, three places to draw it:
+// - Android up to 15: an ordinary ongoing notification.
+// - Android 16 and later: the same notification, asked to be a Live Update,
+//   which is what puts it in the status bar chip and in the manufacturers'
+//   own "islands".
+// - iPhone, iOS 17 and later: a Live Activity on the lock screen and in the
+//   Dynamic Island (ios/Runner/LiveActivityChannel.swift, ios/LiveActivity/).
 //
 // Built the way the watch is. Dart decides every word and Kotlin draws them
 // (android/.../WorkoutNotification.kt), and the buttons send the same command
@@ -52,11 +64,32 @@ typedef WorkoutNotificationContent = ({
   /// the process did.
   int restEndsAtMs,
 
+  /// How long the rest is in total, in seconds, or zero when nothing rests.
+  /// Moves only when the rest is extended, like [restEndsAtMs].
+  int restTotalSeconds,
+
+  /// The set position at its shortest, e.g. "3/4": what fits in a status bar
+  /// chip, or beside the camera on an iPhone, while nothing is resting. Empty
+  /// when there is no exercise.
+  String chip,
+
+  /// [text] and [bigText] in pieces, for the Live Activity, which has room to
+  /// lay them out instead of joining them into lines: the exercise, "Set 3 of
+  /// 4", and the numbers of the next set. Empty where the lines above leave
+  /// them out.
+  String exercise,
+  String position,
+  String next,
+
+  /// The app's accent colour and what is readable on top of it, as ARGB.
+  int accent,
+  int onAccent,
+
   /// What "Log set" sends, or empty for no button. See [WearBridge.logSetCommand].
   String logCommand,
 
-  /// The words Kotlin puts on the buttons, on the notification once the app
-  /// has gone, and on the channel in the system settings.
+  /// The words the native side puts on the buttons, on the notification once
+  /// the app has gone, and on the channel in the system settings.
   WorkoutNotificationLabels labels,
 });
 
@@ -64,6 +97,7 @@ typedef WorkoutNotificationContent = ({
 typedef WorkoutNotificationLabels = ({
   String logSet,
   String skipRest,
+  String restOver,
   String tapToOpen,
   String channelName,
   String channelDescription,
@@ -73,6 +107,7 @@ typedef WorkoutNotificationLabels = ({
 WorkoutNotificationLabels workoutNotificationLabels(AppLocalizations l10n) => (
   logSet: l10n.workoutNotificationLogSet,
   skipRest: l10n.workoutNotificationSkipRest,
+  restOver: l10n.notificationRestOverTitle,
   tapToOpen: l10n.workoutNotificationTapToOpen,
   channelName: l10n.workoutNotificationChannel,
   channelDescription: l10n.workoutNotificationChannelDescription,
@@ -94,31 +129,40 @@ WorkoutNotificationContent? workoutNotificationFrom({
   required WeightUnit unit,
   required String logId,
   AppLocalizations? l10n,
+  Color accent = AccentPalette.defaultAccent,
 }) {
   if (session == null) return null;
 
   final strings = l10n ?? englishLocalizations;
   final endsAt = restDeadlineMs(rest, now);
+  final position = next == null ? '' : describeSetPosition(next, l10n: l10n);
   final text = next == null
       // A free workout before its first exercise: nothing to log yet, and
       // the notification says so rather than showing a blank line.
       ? strings.workoutNotificationNoExercises
-      : '${next.exerciseName} · ${describeSetPosition(next, l10n: l10n)}';
+      : '${next.exerciseName} · $position';
 
   // Only a set worth logging blind gets the button, and only then are its
   // numbers spelled out: "Next: 0 kg × 10 reps" for a squat you have never
   // done would be a placeholder dressed up as advice. See NextSet.confident.
   final loggable = next != null && next.confident;
+  final numbers = loggable ? describeNextNumbers(next, unit, l10n: l10n) : '';
 
   return (
     title: session.name,
     text: text,
     bigText: loggable
-        ? '$text\n'
-              '${strings.workoutNotificationNext(describeNextNumbers(next, unit, l10n: l10n))}'
+        ? '$text\n${strings.workoutNotificationNext(numbers)}'
         : '',
     subText: endsAt > 0 ? strings.workoutNotificationResting : '',
     restEndsAtMs: endsAt,
+    restTotalSeconds: endsAt > 0 ? rest!.totalSeconds : 0,
+    chip: next == null ? '' : shortSetPosition(next),
+    exercise: next?.exerciseName ?? '',
+    position: position,
+    next: loggable ? strings.workoutNotificationNext(numbers) : '',
+    accent: accent.toARGB32(),
+    onAccent: onAccent(accent).toARGB32(),
     logCommand: loggable
         ? WearBridge.logSetCommand(
             id: logId,
@@ -134,6 +178,38 @@ WorkoutNotificationContent? workoutNotificationFrom({
   );
 }
 
+/// "3/4", or "5" once the plan's sets are behind you — [describeSetPosition]
+/// without its words, for a place that has room for about six characters.
+String shortSetPosition(NextSet next) => next.setNumber <= next.plannedSets
+    ? '${next.setNumber}/${next.plannedSets}'
+    : '${next.setNumber}';
+
+/// Whether the phone can show the workout as a live display — a Live Update
+/// on Android, a Live Activity on iPhone — and whether the user lets it.
+enum LiveDisplayStatus {
+  /// Android 15 or older, iOS 16 or older, or neither. On Android the
+  /// ordinary notification still works; there is just nothing to switch on.
+  unsupported,
+
+  /// Android 16, but without Android's own switch for it: either there is no
+  /// live display, or the manufacturer has a switch of its own that no app can
+  /// ask about. All there is to say is where that one would be.
+  unknown,
+
+  /// The phone has it, and it is switched off for Gymfy in the system
+  /// settings.
+  off,
+
+  on;
+
+  /// Reads the bridge's answer. Anything unrecognised is [unsupported], so
+  /// the settings screen never offers a switch that leads nowhere.
+  static LiveDisplayStatus parse(Object? raw) => values.firstWhere(
+    (value) => value.name == raw,
+    orElse: () => LiveDisplayStatus.unsupported,
+  );
+}
+
 /// Shows and clears the notification, through the watch's platform channel.
 ///
 /// The same channel on purpose: the buttons answer through it (as
@@ -146,11 +222,19 @@ class WorkoutNotificationBridge {
 
   static const showMethod = 'showWorkoutNotification';
   static const clearMethod = 'clearWorkoutNotification';
+  static const liveStatusMethod = 'liveDisplayStatus';
+  static const openLiveSettingsMethod = 'openLiveDisplaySettings';
 
-  /// Whether this platform has the notification at all. Android only: the
-  /// countdown it carries is a system chronometer, which iOS has no
-  /// equivalent of (the same reason the rest timer posts none there).
-  static bool get supported => WearBridge.supported;
+  /// Whether this platform can show the running workout outside the app: as a
+  /// notification on Android, as a Live Activity on iPhone. An iPhone on
+  /// iOS 16 or older still says yes here; [liveDisplayStatus] knows better.
+  static bool get supported => WearBridge.takesCommands;
+
+  /// Whether showing it needs the notification permission. A Live Activity
+  /// does not — it has a switch of its own in the iPhone's settings, on from
+  /// the start — so on iPhone asking would be a dialog for nothing.
+  static bool get needsNotificationPermission =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   /// Posts or updates the notification, and says whether it is on screen.
   ///
@@ -167,9 +251,17 @@ class WorkoutNotificationBridge {
             'bigText': content.bigText,
             'subText': content.subText,
             'restEndsAtMs': content.restEndsAtMs,
+            'restTotalSeconds': content.restTotalSeconds,
+            'chip': content.chip,
+            'exercise': content.exercise,
+            'position': content.position,
+            'next': content.next,
+            'accent': content.accent,
+            'onAccent': content.onAccent,
             'logCommand': content.logCommand,
             'logLabel': content.labels.logSet,
             'skipRestLabel': content.labels.skipRest,
+            'restOverLabel': content.labels.restOver,
             'tapToOpenLabel': content.labels.tapToOpen,
             'channelName': content.labels.channelName,
             'channelDescription': content.labels.channelDescription,
@@ -195,7 +287,41 @@ class WorkoutNotificationBridge {
       // As above.
     }
   }
+
+  /// Whether the phone shows it as a live display. See [LiveDisplayStatus].
+  Future<LiveDisplayStatus> liveDisplayStatus() async {
+    if (!supported) return LiveDisplayStatus.unsupported;
+    try {
+      return LiveDisplayStatus.parse(
+        await _channel.invokeMethod<String>(liveStatusMethod),
+      );
+    } on PlatformException {
+      return LiveDisplayStatus.unsupported;
+    } on MissingPluginException {
+      return LiveDisplayStatus.unsupported;
+    }
+  }
+
+  /// Opens the system's settings page for it: the only place the user can
+  /// switch it on, since neither platform lets an app ask.
+  Future<void> openLiveDisplaySettings() async {
+    if (!supported) return;
+    try {
+      await _channel.invokeMethod<void>(openLiveSettingsMethod);
+    } on PlatformException {
+      // As above.
+    } on MissingPluginException {
+      // As above.
+    }
+  }
 }
+
+/// [WorkoutNotificationBridge.liveDisplayStatus] for the settings screen,
+/// which invalidates it on resume: the user changes it in the system
+/// settings, and nothing tells the app.
+final liveDisplayStatusProvider = FutureProvider.autoDispose<LiveDisplayStatus>(
+  (ref) => ref.watch(workoutNotificationBridgeProvider).liveDisplayStatus(),
+);
 
 @Riverpod(keepAlive: true)
 WorkoutNotificationBridge workoutNotificationBridge(Ref ref) =>
@@ -260,6 +386,8 @@ class WorkoutNotificationSync extends _$WorkoutNotificationSync {
     // Watched, so switching the app's language re-posts the notification in
     // the new one instead of leaving the old words in the shade.
     final l10n = ref.watch(appLocalizationsProvider);
+    // Watched for the same reason: the live display is drawn in the accent.
+    final accent = ref.watch(accentColorProvider);
     final now = clock.now();
 
     WorkoutNotificationContent? contentWith(String logId) =>
@@ -271,6 +399,7 @@ class WorkoutNotificationSync extends _$WorkoutNotificationSync {
           unit: unit,
           logId: logId,
           l10n: l10n,
+          accent: accent,
         );
 
     // A new log id for every new state, and only then. The button's

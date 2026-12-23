@@ -6,13 +6,16 @@
 // button writes the right set exactly once when it comes back in.
 
 import 'dart:async';
-import 'dart:ui' show Locale;
+import 'dart:ui' show Color, Locale;
 
 import 'package:clock/clock.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymfy/app/theme/accent_color.dart';
 import 'package:gymfy/features/overload/data/overload_repository.dart';
 import 'package:gymfy/features/settings/data/notification_preferences.dart';
 import 'package:gymfy/features/wear/data/wear_bridge.dart';
@@ -29,6 +32,8 @@ import 'package:gymfy/shared/data/notification_service.dart';
 // this test means.
 import 'package:gymfy/shared/database/app_database.dart' hide RestTimer;
 import 'package:gymfy/shared/utils/units.dart';
+
+import 'support/default_accent.dart';
 
 final _session = WorkoutSession(
   id: 1,
@@ -193,7 +198,92 @@ void main() {
       final content = build(next: _next(), rest: _rest(0));
 
       expect(content?.restEndsAtMs, 0);
+      expect(content?.restTotalSeconds, 0);
       expect(content?.subText, isEmpty);
+    });
+
+    test('and says how long the rest is, for a bar that fills up', () {
+      expect(
+        build(next: _next(), rest: _rest(30, total: 120))?.restTotalSeconds,
+        120,
+      );
+    });
+
+    test('the same set in pieces, for the Live Activity', () {
+      final content = build(next: _next());
+
+      expect(content?.exercise, 'Bench Press');
+      expect(content?.position, 'Set 2 of 3');
+      expect(content?.next, 'Next: 80 kg × 8 reps');
+      // Nothing in one that is not in the other: they are the same screen.
+      expect(content?.text, '${content?.exercise} · ${content?.position}');
+      expect(content?.bigText, '${content?.text}\n${content?.next}');
+    });
+
+    test('and no numbers in the pieces either, for a guess', () {
+      final content = build(next: _next(weight: 0, confident: false));
+
+      expect(content?.exercise, 'Bench Press');
+      expect(content?.next, isEmpty);
+    });
+
+    test('an empty workout has no pieces to show', () {
+      final content = build();
+
+      expect(content?.exercise, isEmpty);
+      expect(content?.position, isEmpty);
+      expect(content?.next, isEmpty);
+      expect(content?.chip, isEmpty);
+    });
+
+    test('the accent, and a colour that is readable on it', () {
+      WorkoutNotificationContent content(Color accent) =>
+          workoutNotificationFrom(
+            session: _session,
+            next: _next(),
+            rest: null,
+            now: now,
+            unit: WeightUnit.kg,
+            logId: 'id-1',
+            accent: accent,
+          )!;
+
+      const yellow = Color(0xFFFFEB3B);
+      const navy = Color(0xFF0D1B6E);
+      expect(content(yellow).accent, 0xFFFFEB3B);
+      expect(content(yellow).onAccent, 0xFF000000);
+      expect(content(navy).accent, 0xFF0D1B6E);
+      expect(content(navy).onAccent, 0xFFFFFFFF);
+    });
+  });
+
+  group('the chip', () {
+    test('is the set position and nothing else', () {
+      expect(shortSetPosition(_next(number: 1)), '1/3');
+      expect(shortSetPosition(_next(number: 3)), '3/3');
+      expect(build(next: _next())?.chip, '2/3');
+    });
+
+    test('drops the plan once it is behind you', () {
+      // "4/3" reads like a mistake.
+      expect(shortSetPosition(_next(number: 4)), '4');
+    });
+
+    test('fits where Android and the manufacturers cut it off', () {
+      // Android promises room for six characters, whatever the font; past
+      // that a chip may show the icon alone. Twelve planned sets is already
+      // more than anybody has on one exercise.
+      const twelve = (
+        exerciseId: 'x',
+        exerciseName: 'X',
+        setNumber: 12,
+        plannedSets: 12,
+        weightKg: 0.0,
+        reps: 1,
+        seconds: null,
+        confident: true,
+      );
+      expect(shortSetPosition(twelve).length, lessThanOrEqualTo(6));
     });
   });
 
@@ -201,16 +291,19 @@ void main() {
     late _SpyNotificationBridge bridge;
     late StreamController<WorkoutSession?> sessions;
     late StreamController<bool> setting;
+    late StreamController<Color?> accent;
 
     setUp(() {
       bridge = _SpyNotificationBridge();
       sessions = StreamController<WorkoutSession?>.broadcast();
       setting = StreamController<bool>.broadcast();
+      accent = StreamController<Color?>.broadcast();
     });
 
     tearDown(() async {
       await sessions.close();
       await setting.close();
+      await accent.close();
     });
 
     ProviderContainer containerWith() {
@@ -224,9 +317,10 @@ void main() {
           ),
           restTimerProvider.overrideWith(_FakeTimer.new),
           weightUnitProvider.overrideWithValue(WeightUnit.kg),
-          // The language comes from the settings table, and there is no
-          // database here.
+          // The language and the accent come from the settings table, and
+          // there is no database here.
           appLocalizationsProvider.overrideWithValue(englishLocalizations),
+          storedAccentProvider.overrideWith((ref) => accent.stream),
         ],
       );
       addTearDown(container.dispose);
@@ -309,6 +403,7 @@ void main() {
           appLocalizationsProvider.overrideWith(
             (ref) => ref.watch(_languageProvider),
           ),
+          defaultAccentOverride,
         ],
       );
       addTearDown(container.dispose);
@@ -325,6 +420,20 @@ void main() {
       expect(bridge.shown.last.text, 'Bench Press · Satz 1 von 3');
       expect(bridge.shown.last.labels.logSet, 'Satz loggen');
       expect(bridge.shown.last.labels.channelName, 'Laufendes Training');
+    });
+
+    test('a new accent colour is sent on', () async {
+      // The live display is drawn in it, and would otherwise keep the old one
+      // until the next set.
+      final container = containerWith();
+      container.read(_nextProvider.notifier).value = _next();
+      await start();
+      expect(bridge.shown.last.accent, isNot(0xFF00FF00));
+
+      accent.add(const Color(0xFF00FF00));
+      await until(() => bridge.shown.last.accent == 0xFF00FF00);
+
+      expect(bridge.shown.last.accent, 0xFF00FF00);
     });
 
     test('an unchanged state is not sent again', () async {
@@ -498,6 +607,125 @@ void main() {
         'show:90',
         'schedule:90',
       ]);
+    });
+  });
+
+  group('across the channel', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const bridge = WorkoutNotificationBridge(WearBridge.channel);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late List<MethodCall> calls;
+    Object? answer;
+
+    setUp(() {
+      calls = [];
+      answer = null;
+      messenger.setMockMethodCallHandler(WearBridge.channel, (call) async {
+        calls.add(call);
+        return answer;
+      });
+    });
+
+    tearDown(() {
+      messenger.setMockMethodCallHandler(WearBridge.channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    for (final platform in const [TargetPlatform.android, TargetPlatform.iOS]) {
+      test('the workout is shown on ${platform.name}', () async {
+        debugDefaultTargetPlatformOverride = platform;
+        answer = true;
+
+        expect(await bridge.show(build(next: _next())!), isTrue);
+        expect(calls.single.method, WorkoutNotificationBridge.showMethod);
+        final fields = calls.single.arguments as Map;
+        expect(fields['chip'], '2/3');
+        expect(fields['restOverLabel'], 'Rest over');
+        // Nothing but what a platform channel can carry.
+        expect(fields.values, everyElement(anyOf(isA<String>(), isA<int>())));
+      });
+
+      test('and its live status is read on ${platform.name}', () async {
+        debugDefaultTargetPlatformOverride = platform;
+        for (final (raw, status) in const [
+          ('on', LiveDisplayStatus.on),
+          ('off', LiveDisplayStatus.off),
+          ('unknown', LiveDisplayStatus.unknown),
+          ('unsupported', LiveDisplayStatus.unsupported),
+          // A native side older or newer than this one.
+          ('sometimes', LiveDisplayStatus.unsupported),
+          (null, LiveDisplayStatus.unsupported),
+        ]) {
+          answer = raw;
+          expect(await bridge.liveDisplayStatus(), status, reason: '$raw');
+        }
+
+        calls.clear();
+        await bridge.openLiveDisplaySettings();
+        expect(
+          calls.single.method,
+          WorkoutNotificationBridge.openLiveSettingsMethod,
+        );
+      });
+    }
+
+    test('nothing is sent on a platform with neither', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      answer = 'on';
+
+      expect(await bridge.show(build(next: _next())!), isFalse);
+      expect(await bridge.liveDisplayStatus(), LiveDisplayStatus.unsupported);
+      await bridge.openLiveDisplaySettings();
+      await bridge.clear();
+      expect(calls, isEmpty);
+    });
+
+    test(
+      'and a native side that fails is no live display, not a crash',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        messenger.setMockMethodCallHandler(
+          WearBridge.channel,
+          (call) async => throw PlatformException(code: 'broken'),
+        );
+
+        expect(await bridge.show(build(next: _next())!), isFalse);
+        expect(await bridge.liveDisplayStatus(), LiveDisplayStatus.unsupported);
+        await bridge.openLiveDisplaySettings();
+      },
+    );
+
+    test('only Android asks for the notification permission', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      expect(WorkoutNotificationBridge.needsNotificationPermission, isTrue);
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      expect(WorkoutNotificationBridge.needsNotificationPermission, isFalse);
+    });
+
+    test('a button on the iPhone reaches the same handler', () async {
+      // The other direction. There is no watch app for the iPhone, so the
+      // workout is never pushed to one — but commands have to come in.
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      const wear = WearBridge(WearBridge.channel);
+      final received = <String>[];
+      wear.listen((command) async => received.add(command));
+      addTearDown(() => wear.listen(null));
+
+      await messenger.handlePlatformMessage(
+        WearBridge.channel.name,
+        WearBridge.channel.codec.encodeMethodCall(
+          const MethodCall(
+            WearBridge.commandMethod,
+            WearBridge.commandSkipRest,
+          ),
+        ),
+        (_) {},
+      );
+
+      expect(received, [WearBridge.commandSkipRest]);
+      await wear.push(idleWearWorkout);
+      expect(calls, isEmpty);
     });
   });
 
@@ -724,6 +952,13 @@ class _ShowingSync extends WorkoutNotificationSync {
     bigText: '',
     subText: '',
     restEndsAtMs: 0,
+    restTotalSeconds: 0,
+    chip: '2/3',
+    exercise: 'Bench',
+    position: 'Set 2 of 3',
+    next: '',
+    accent: 0xFFFFFFFF,
+    onAccent: 0xFF000000,
     logCommand: '',
     labels: workoutNotificationLabels(englishLocalizations),
   );

@@ -69,6 +69,13 @@
 				</array>
 			</dict>
 		</dict>
+		<!--
+		The running workout on the lock screen and in the Dynamic Island. Without
+		this key iOS refuses to start a Live Activity. Updates come from the app
+		itself, never by push, so there is nothing about push here.
+		-->
+		<key>NSSupportsLiveActivities</key>
+		<true/>
 		<key>UIApplicationSupportsIndirectInputEvents</key>
 		<true/>
 		<key>UILaunchStoryboardName</key>

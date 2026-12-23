@@ -1,6 +1,6 @@
 # Datenschutzerklärung — Gymfy
 
-**Stand: 20. Dezember 2026**
+**Stand: 23. Dezember 2026**
 
 *English version: privacy-policy.html*
 
@@ -54,12 +54,21 @@ diesen Satz zu loggen, 30 Sekunden hinzuzufügen oder die Pause zu
 überspringen. Sie erscheint auch auf dem Sperrbildschirm — außer du hast
 Android so eingestellt, dass vertrauliche Benachrichtigungsinhalte dort
 ausgeblendet werden. Dann zeigt der gesperrte Bildschirm nur „Laufendes
-Training“ und den Countdown, ohne Buttons. Die Trainingsbenachrichtigung
-kannst du unter Einstellungen → Pausentimer ausschalten. Die App fragt nach
-der Berechtigung, wenn du ein Training startest oder zum ersten Mal einen
-Timer startest. Lehnst du ab, funktioniert die App trotzdem; du siehst den
-Countdown dann nur auf dem Bildschirm. Auf dem iPhone gibt es keine
-Trainingsbenachrichtigung: Gymfy meldet dort nur das Ende einer Pause.
+Training“ und den Countdown, ohne Buttons. Ab Android 16 kann das Handy sie
+zusätzlich als Live-Meldung zeigen, zum Beispiel als kleinen Countdown in der
+Statusleiste. Die Trainingsbenachrichtigung kannst du unter Einstellungen →
+Pausentimer ausschalten. Die App fragt nach der Berechtigung, wenn du ein
+Training startest oder zum ersten Mal einen Timer startest. Lehnst du ab,
+funktioniert die App trotzdem; du siehst den Countdown dann nur auf dem
+Bildschirm.
+
+**Live-Aktivität (iPhone, ab iOS 17)** — auf dem iPhone erscheint das laufende
+Training stattdessen als Live-Aktivität: auf dem Sperrbildschirm und, falls
+dein iPhone eine hat, in der Dynamic Island. Sie zeigt dasselbe und hat
+dieselben Buttons, und sie ist auch sichtbar, während das iPhone gesperrt ist.
+Gymfy erstellt und aktualisiert sie auf dem iPhone selbst; dafür wird nichts an
+Apple oder sonst jemanden geschickt. Ausschalten kannst du sie unter
+Einstellungen → Pausentimer oder für Gymfy in den Einstellungen des iPhones.
 
 **Beim Start ausführen** (`RECEIVE_BOOT_COMPLETED`) — damit eine bereits
 geplante Pausen-Erinnerung einen Neustart des Handys mitten im Training

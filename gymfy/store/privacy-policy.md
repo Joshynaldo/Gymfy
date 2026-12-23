@@ -1,6 +1,6 @@
 # Privacy Policy — Gymfy
 
-**Last updated: 20 December 2026**
+**Last updated: 23 December 2026**
 
 *Deutsche Fassung: privacy-policy.de.html*
 
@@ -51,11 +51,19 @@ reps and the rest countdown, with buttons to log that set, add 30 seconds or
 skip the rest. It shows on the lock screen too — unless you have set Android
 to hide sensitive notification content there, in which case the locked
 screen shows only "Workout in progress" and the countdown, with no buttons.
-You can switch the workout notification off under Settings → Rest timer. The
-app asks for the permission when you start a workout, or the first time you
-start a timer. If you decline, the app still works; you just get the
-on-screen countdown only. On iPhone there is no workout notification: Gymfy
-only alerts you when a rest is over.
+On Android 16 and later, the phone may also show it as a live notification,
+for example as a small countdown in the status bar. You can switch the workout
+notification off under Settings → Rest timer. The app asks for the permission
+when you start a workout, or the first time you start a timer. If you decline,
+the app still works; you just get the on-screen countdown only.
+
+**Live Activity (iPhone, iOS 17 and later)** — on iPhone, the running workout
+appears as a Live Activity instead: on the lock screen and, on iPhones that
+have one, in the Dynamic Island. It shows the same things and has the same
+buttons, and it is visible while the iPhone is locked. Gymfy creates and
+updates it on the iPhone itself; nothing is sent to Apple or anyone else for
+it. You can switch it off under Settings → Rest timer, or for Gymfy in the
+iPhone's own settings.
 
 **Run at startup (`RECEIVE_BOOT_COMPLETED`)** — so a rest alert that is already
 scheduled survives the phone restarting mid-workout. Gymfy does not run in the

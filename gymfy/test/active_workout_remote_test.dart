@@ -214,9 +214,10 @@ void main() {
   });
 
   testWidgets(
-    'does not ask on iOS, which has no workout notification',
+    'does not ask on iPhone, where a Live Activity needs no permission',
     (tester) async {
-      // A permission dialog for a feature the platform does not have.
+      // The workout is shown there without one, so it would be a permission
+      // dialog for nothing.
       final permissions = _Permissions(grant: true);
       await pump(tester, notificationOn: true, permissions: permissions);
 

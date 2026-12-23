@@ -162,6 +162,9 @@ void main() {
         ('**Share a review**', '**Rückblick teilen**'),
         ('**Send feedback**', '**Feedback senden**'),
         ('**Wear OS watch**', '**Wear-OS-Uhr**'),
+        // Visible on a locked iPhone, so both have to say so.
+        ('**Live Activity (iPhone', '**Live-Aktivität (iPhone'),
+        ('while the iPhone is locked', 'während das iPhone gesperrt ist'),
       ]) {
         expect(en, contains(english), reason: 'English: $english');
         expect(de, contains(german), reason: 'German: $german');
